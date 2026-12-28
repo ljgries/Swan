@@ -1,0 +1,51 @@
+# Orbit
+
+I got a JRING-compatible smart ring in a white elephant gift exchange. I wanted to see what I could build with it, so I made Orbit, a SwiftUI app I use to track movement, pulse, and sleep.
+
+I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smart-Ring-Protocol](https://github.com/saksham2001/Smart-Ring-Protocol) and [PulseLoopiOS](https://github.com/saksham2001/PulseLoopiOS). If you’ve got an inexpensive smart ring and want to hack together your own take on an Oura Ring, I hope Orbit gives you a starting point.
+
+<p align="center">
+  <img src="docs/move.png" width="31%" alt="Movement with a seven-day step chart">
+  <img src="docs/pulse.png" width="31%" alt="Pulse and related readings">
+  <img src="docs/sleep.png" width="31%" alt="Sleep grouped by night">
+</p>
+
+## Will it work with my ring?
+
+Mine shows up as `SMART_RING` in Bluetooth and pairs with the JRING app. It exposes service `56FF` with characteristics `33F3` and `33F4`. Those are better clues than the name alone. I haven’t confirmed the retail model. Orbit targets this Bluetooth protocol and doesn’t connect to Oura hardware.
+
+I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen readings on my ring. Orbit can also group compatible sleep records by night, keeping both sides of midnight together. I haven’t verified sleep stages on this hardware. Treat the measurements as experimental, especially the fields labeled HRV, stress, and fatigue.
+
+## Try it
+
+1. Open `Orbit.xcodeproj` in Xcode. Choose the Orbit scheme and an iPhone simulator, then press **⌘R**. The simulator uses fictional readings and requires no ring.
+2. For a real iPhone running iOS 17 or later, select your team and a unique bundle identifier under **Signing & Capabilities**. Choose your iPhone and run the app.
+3. Close JRING, disconnect other Bluetooth clients, and allow Bluetooth access in Orbit. Wake the ring on its charger if necessary, then open **Ring → Scan for rings**.
+
+For macOS, run `bash Tools/preview-mac.sh` for a demo or `bash Tools/package-mac.sh` to build the Bluetooth app. Use one Bluetooth client at a time.
+
+## What gets saved
+
+Orbit stores readings locally per ring. **Ring → Manage readings** lets you export CSV or delete local history. Automatic tracking is on by default and requests a 30-minute heart rate schedule from compatible rings. Background sync timing depends on iOS.
+
+**Starter data:** On iPhone, generated values fill gaps for the seven days before first launch. They contribute to chart averages, yield to real readings, and expire after 30 days. They stay out of goal progress, saved readings, and CSV exports.
+
+## Start tinkering
+
+- [Packet.swift](Orbit/Packet.swift) contains the Bluetooth requests and packet decoder. Start here to compare your ring’s replies.
+- [Radio.swift](Orbit/Radio.swift) handles connections, automatic tracking, and sync.
+- [History.swift](Orbit/History.swift) handles local storage, clock corrections, and noon-to-noon sleep windows.
+- [Orbit.swift](Orbit/Orbit.swift) contains the SwiftUI views, charts, and animated lighting.
+
+Run the packet tests from the project root with an active Xcode toolchain.
+
+```sh
+sh Tools/build Orbit/Packet.swift Tools/Test.swift -o /tmp/orbit-packets
+/tmp/orbit-packets
+```
+
+For the UI tests, boot an iPhone simulator and run `bash Tools/UITests/run.sh` with the default simulator bundle identifier.
+
+## Protocol credits
+
+Thanks to [@saksham2001](https://github.com/saksham2001) for documenting the [JRING wire format](https://github.com/saksham2001/Smart-Ring-Protocol/blob/main/Protocol.md) and publishing the [PulseLoopiOS decoder](https://github.com/saksham2001/PulseLoopiOS/blob/main/PulseLoop/RingProtocol/RingProtocol.swift) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). I used these references to build Orbit’s decoder and distinguish a profile write from an activity request. Orbit subscribes to activity notifications and leaves the ring’s profile alone.

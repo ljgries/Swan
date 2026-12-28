@@ -1,0 +1,4 @@
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.orbit.ringreader</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Find your smart ring and inspect its Bluetooth services.</string>
+</dict></plist>

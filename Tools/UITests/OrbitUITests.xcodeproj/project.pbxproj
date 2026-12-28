@@ -1,0 +1,26 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+ ABC000000000000000000001 = {isa = PBXProject; buildConfigurationList = ABC000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = ABC000000000000000000003; productRefGroup = ABC000000000000000000004; projectDirPath = ""; projectRoot = ""; targets = (ABC000000000000000000005); };
+ ABC000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (ABC000000000000000000006,ABC000000000000000000007); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ ABC000000000000000000003 = {isa = PBXGroup; children = (ABC000000000000000000008,ABC000000000000000000004); sourceTree = "<group>"; };
+ ABC000000000000000000004 = {isa = PBXGroup; name = Products; children = (ABC000000000000000000009); sourceTree = "<group>"; };
+ ABC000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = ABC000000000000000000010; buildPhases = (ABC000000000000000000011,ABC000000000000000000012,ABC000000000000000000013); buildRules = (); dependencies = (); name = OrbitUITests; productName = OrbitUITests; productReference = ABC000000000000000000009; productType = "com.apple.product-type.bundle.ui-testing"; };
+ ABC000000000000000000006 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+ ABC000000000000000000007 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; }; };
+ ABC000000000000000000008 = {isa = PBXGroup; children = (ABC000000000000000000014); sourceTree = "<group>"; };
+ ABC000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = OrbitUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+ ABC000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (ABC000000000000000000020,ABC000000000000000000021); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+ ABC000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (ABC000000000000000000017); runOnlyForDeploymentPostprocessing = 0; };
+ ABC000000000000000000012 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ ABC000000000000000000013 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+ ABC000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitUITests.swift; sourceTree = "<group>"; };
+ ABC000000000000000000017 = {isa = PBXBuildFile; fileRef = ABC000000000000000000014; };
+ ABC000000000000000000020 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = org.example.OrbitUITests; PRODUCT_NAME = OrbitUITests; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; }; };
+ ABC000000000000000000021 = {isa = XCBuildConfiguration; name = Release; buildSettings = {GENERATE_INFOPLIST_FILE = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = org.example.OrbitUITests; PRODUCT_NAME = OrbitUITests; MARKETING_VERSION = 1.0; CURRENT_PROJECT_VERSION = 1; }; };
+ };
+ rootObject = ABC000000000000000000001;
+}
