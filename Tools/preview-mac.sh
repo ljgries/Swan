@@ -11,7 +11,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Orbit Preview</string>
 <key>CFBundleExecutable</key><string>OrbitPreview</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>16</string>
+<key>CFBundleVersion</key><string>18</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST

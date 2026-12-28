@@ -4,6 +4,12 @@
  classes = {};
  objectVersion = 56;
  objects = {
+ ABC000000000000000000032 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Colors.swift; sourceTree = "<group>"; };
+ ABC000000000000000000042 = {isa = PBXBuildFile; fileRef = ABC000000000000000000032; };
+ ABC000000000000000000031 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+ ABC000000000000000000041 = {isa = PBXBuildFile; fileRef = ABC000000000000000000031; };
+ ABC000000000000000000030 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
+ ABC000000000000000000040 = {isa = PBXBuildFile; fileRef = ABC000000000000000000030; };
  ABC000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
  ABC000000000000000000027 = {isa = PBXBuildFile; fileRef = ABC000000000000000000026; };
  ABC000000000000000000022 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
@@ -15,10 +21,10 @@
  ABC000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = ABC000000000000000000010; buildPhases = (ABC000000000000000000011,ABC000000000000000000012,ABC000000000000000000013); buildRules = (); dependencies = (); name = Orbit; productName = Orbit; productReference = ABC000000000000000000009; productType = "com.apple.product-type.application"; };
  ABC000000000000000000006 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
  ABC000000000000000000007 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; }; };
- ABC000000000000000000008 = {isa = PBXGroup; children = (ABC000000000000000000014,ABC000000000000000000015,ABC000000000000000000016,ABC000000000000000000022,ABC000000000000000000026); path = Orbit; sourceTree = "<group>"; };
+ ABC000000000000000000008 = {isa = PBXGroup; children = (ABC000000000000000000014,ABC000000000000000000032,ABC000000000000000000031,ABC000000000000000000030,ABC000000000000000000015,ABC000000000000000000016,ABC000000000000000000022,ABC000000000000000000026); path = Orbit; sourceTree = "<group>"; };
  ABC000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Orbit.app; sourceTree = BUILT_PRODUCTS_DIR; };
  ABC000000000000000000010 = {isa = XCConfigurationList; buildConfigurations = (ABC000000000000000000020,ABC000000000000000000021); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
- ABC000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (ABC000000000000000000017,ABC000000000000000000018,ABC000000000000000000019,ABC000000000000000000023); runOnlyForDeploymentPostprocessing = 0; };
+ ABC000000000000000000011 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (ABC000000000000000000017,ABC000000000000000000042,ABC000000000000000000041,ABC000000000000000000040,ABC000000000000000000018,ABC000000000000000000019,ABC000000000000000000023); runOnlyForDeploymentPostprocessing = 0; };
  ABC000000000000000000012 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
  ABC000000000000000000013 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (ABC000000000000000000027); runOnlyForDeploymentPostprocessing = 0; };
  ABC000000000000000000014 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Orbit.swift; sourceTree = "<group>"; };
@@ -27,8 +33,8 @@
  ABC000000000000000000017 = {isa = PBXBuildFile; fileRef = ABC000000000000000000014; };
  ABC000000000000000000018 = {isa = PBXBuildFile; fileRef = ABC000000000000000000015; };
  ABC000000000000000000019 = {isa = PBXBuildFile; fileRef = ABC000000000000000000016; };
- ABC000000000000000000020 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Orbit/Background.plist; INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your ring to read activity, heart rate and battery."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OrbitRing; PRODUCT_NAME = Orbit; MARKETING_VERSION = 2.0; CURRENT_PROJECT_VERSION = 16;}; };
- ABC000000000000000000021 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Orbit/Background.plist; INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your ring to read activity, heart rate and battery."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OrbitRing; PRODUCT_NAME = Orbit; MARKETING_VERSION = 2.0; CURRENT_PROJECT_VERSION = 16;}; };
+ ABC000000000000000000020 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Orbit/Background.plist; INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your ring to read activity, heart rate and battery."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OrbitRing; PRODUCT_NAME = Orbit; MARKETING_VERSION = 2.0; CURRENT_PROJECT_VERSION = 18;}; };
+ ABC000000000000000000021 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = Orbit/Background.plist; INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Connect to your ring to read activity, heart rate and battery."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; TARGETED_DEVICE_FAMILY = 1; PRODUCT_BUNDLE_IDENTIFIER = com.example.OrbitRing; PRODUCT_NAME = Orbit; MARKETING_VERSION = 2.0; CURRENT_PROJECT_VERSION = 18;}; };
  };
  rootObject = ABC000000000000000000001;
 }

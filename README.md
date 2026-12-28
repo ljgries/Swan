@@ -10,6 +10,8 @@ I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smar
   <img src="docs/sleep.png" width="31%" alt="Sleep grouped by night">
 </p>
 
+[See Trends, sleep stages, and Ring settings](docs/README.md) · Screenshots use simulator data.
+
 ## Will it work with my ring?
 
 Mine shows up as `SMART_RING` in Bluetooth and pairs with the JRING app. It exposes service `56FF` with characteristics `33F3` and `33F4`. Those are better clues than the name alone. I haven’t confirmed the retail model. Orbit targets this Bluetooth protocol and doesn’t connect to Oura hardware.
@@ -24,6 +26,12 @@ I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen
 
 For macOS, run `bash Tools/preview-mac.sh` for a demo or `bash Tools/package-mac.sh` to build the Bluetooth app. Use one Bluetooth client at a time.
 
+## Explore your readings
+
+Slide across the chart to select a day, then tap the main reading to open Trends. Use the title menu to switch metrics. Sleep groups readings by night, so a Sunday bedtime and Monday wake-up stay together.
+
+Build 18 uses Liquid Glass for the selectors, summaries, and settings on iOS 26 and later. Earlier versions use SwiftUI materials. Reduce Transparency or Increase Contrast gives the panels a solid background.
+
 ## What gets saved
 
 Orbit stores readings locally per ring. **Ring → Manage readings** lets you export CSV or delete local history. Automatic tracking is on by default and requests a 30-minute heart rate schedule from compatible rings. Background sync timing depends on iOS.
@@ -36,6 +44,7 @@ Orbit stores readings locally per ring. **Ring → Manage readings** lets you ex
 - [Radio.swift](Orbit/Radio.swift) handles connections, automatic tracking, and sync.
 - [History.swift](Orbit/History.swift) handles local storage, clock corrections, and noon-to-noon sleep windows.
 - [Orbit.swift](Orbit/Orbit.swift) contains the SwiftUI views, charts, and animated lighting.
+- [Components.swift](Orbit/Components.swift) defines the shared glass panels and selectors. [Colors.swift](Orbit/Colors.swift) and [Typography.swift](Orbit/Typography.swift) define the palette and type styles.
 
 Run the packet tests from the project root with an active Xcode toolchain.
 
