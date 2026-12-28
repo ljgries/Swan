@@ -1,8 +1,8 @@
-# Orbit on iPhone
+# Swan on iPhone
 
 [Back to the project](../README.md)
 
-Build 18, captured in the iPhone simulator with fictional readings.
+Build 20, captured in the iPhone simulator with fictional readings.
 
 ## Overview
 

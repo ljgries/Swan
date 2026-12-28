@@ -58,7 +58,7 @@ private struct Tide {
     private var to: Weights = .zero
     private var start = Date.distantPast
 
-    private func weights(at date:Date) -> Weights {
+    func weights(at date:Date) -> Weights {
         let u = min(1,max(0,date.timeIntervalSince(start)/1.85))
         return from + (to - from) * (u*u*(3-2*u))
     }
@@ -79,72 +79,139 @@ private struct Tide {
         start = now
     }
 
-    func draw(_ g: inout GraphicsContext, size: CGSize, date: Date, still: Bool) {
-        let t = still ? 0 : date.timeIntervalSinceReferenceDate / 11.5
-        let mix = still ? to : weights(at:date)
-        let w = size.width, h = size.height
-        let rect = Path(CGRect(origin:.zero,size:size))
-        func pt(_ x:Double,_ y:Double) -> CGPoint { CGPoint(x:x*w,y:y*h) }
-        func pool(_ color:Color, _ x:Double, _ y:Double, _ r:Double, _ opacity:Double) {
-            let ramp = Gradient(colors:[color.opacity(opacity),color.opacity(opacity*0.48),color.opacity(0)])
-            g.fill(rect,with:.radialGradient(ramp,center:pt(x,y),startRadius:0,endRadius:h*r))
-        }
-        func beam(_ path:Path, _ colors:[Color], from:CGPoint, to:CGPoint, width:Double, blur:Double, power:Double) {
-            let shade = GraphicsContext.Shading.linearGradient(Gradient(colors:colors),startPoint:from,endPoint:to)
-            g.drawLayer { layer in
-                layer.opacity = power
-                if blur > 0 { layer.addFilter(.blur(radius:blur)) }
-                layer.stroke(path,with:shade,lineWidth:width)
-            }
-        }
-        let x = sin(t), y = cos(t*0.83)
-        let mint = Color(red:0.12,green:0.89,blue:0.72)
-        let rose = Color(red:1,green:0.41,blue:0.47)
-        let violet = Color(red:0.59,green:0.42,blue:1)
-        let azure = Color(red:0.2,green:0.57,blue:1)
-        g.blendMode = .screen
-        // Keep the headline and plot quiet. Concentrate the light beneath the glass.
-        pool(violet,0.84+0.12*x,0.06,0.34,0.21+0.10*mix.z)
-        pool(mint,0.17+0.15*y,0.08,0.28,0.12+0.10*mix.x)
-        pool(rose,0.49+0.13*x,0.10,0.29,0.075+0.13*mix.y)
-        // A broad reflection across the top of the glass, away from the digits.
-        var reflection = Path()
-        reflection.move(to:pt(-0.2,0.03+0.07*y))
-        reflection.addCurve(to:pt(1.15,0.06+0.08*x),control1:pt(0.42,0.26+0.04*x),
-                            control2:pt(0.68,0.04+0.06*y))
-        beam(reflection,[mint,sky,violet,rose],from:pt(0,0),to:pt(1,0.15),width:35,blur:28,power:0.28)
-        pool(azure,0.46,0.79,0.54,0.24+0.27*mix.w)
-        pool(mint,0.05+0.12*x,0.75+0.06*y,0.38,0.37+0.30*mix.x)
-        pool(rose,0.97+0.10*y,0.69+0.05*x,0.36,0.29+0.34*mix.y)
-        pool(violet,0.61+0.12*y,0.93+0.03*x,0.41,0.44+0.28*mix.z)
+}
 
-        let a = pt(-0.18,0.69+0.09*x), b = pt(1.18,0.70+0.12*y)
-        var wave = Path()
-        wave.move(to:a)
-        wave.addCurve(to:b,control1:pt(0.47+0.29*y,0.37+0.11*x),
-                      control2:pt(0.56+0.25*x,1.10+0.12*y))
-        let hues = [mint.opacity(0.66+0.33*mix.x),sky.opacity(0.46+0.4*mix.w),
-                    lilac.opacity(0.53+0.4*mix.z),coral.opacity(0.55+0.42*mix.y)]
-        beam(wave,hues,from:a,to:b,width:78,blur:37,power:0.68)
-        beam(wave,hues,from:a,to:b,width:12,blur:10,power:0.58)
-        var undertow = Path()
-        undertow.move(to:pt(-0.2,0.89-0.08*y))
-        undertow.addCurve(to:pt(1.2,0.83-0.12*x),control1:pt(0.22,1.02+0.11*x),
-                          control2:pt(0.70+0.18*y,0.51+0.12*x))
-        beam(undertow,hues,from:a,to:b,width:41,blur:29,power:0.52)
-        g.blendMode = .normal
-        g.fill(rect,with:.linearGradient(Gradient(stops:[
-            .init(color:.black.opacity(0.19),location:0),.init(color:.black.opacity(0.46),location:0.34),
-            .init(color:.black.opacity(0.12),location:0.62),.init(color:.black.opacity(0.46),location:1)
-        ]),startPoint:.zero,endPoint:pt(0,1)))
+import MetalKit
+
+// Render reflected sky from a distorted wave field. Static grain is in screen
+// space so the fine texture never scintillates as the reflections change.
+private let lakeSource = """
+#include <metal_stdlib>
+using namespace metal;
+vertex float4 lakeVertex(uint id [[vertex_id]]) {
+    return float4(id==1 ? 3.0 : -1.0, id==2 ? 3.0 : -1.0,0,1);
+}
+float hashLake(float2 p) {
+    float3 q = fract(float3(p.xyx)*float3(0.1031,0.1030,0.0973));
+    q += dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+}
+float swell(float2 p) {
+    float2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(hashLake(i),hashLake(i+float2(1,0)),f.x),
+               mix(hashLake(i+float2(0,1)),hashLake(i+1.),f.x),f.y);
+}
+fragment float4 lakeFragment(float4 position [[position]], constant float4 *args [[buffer(0)]]) {
+    float2 uv = position.xy/args[0].xy;
+    float t=args[0].z;
+    float2 p=float2(uv.x,uv.y*args[0].y/args[0].x);
+    float2 dir=float2(cos(t*0.7),sin(t*0.7));
+    float2 q=p*float2(2.35,10.8);
+    q.y += 0.32*sin(3.4*p.x+6.3*p.y+t)+0.26*sin(7.3*p.x-5.1*p.y-0.56*t);
+    q.x += 0.19*sin(11.*p.y+t);
+    float a=swell(q+0.53*dir);
+    float b=swell(q*1.74-0.33*dir+4.7);
+    q.y += (a-0.5)*1.18+(b-0.5)*0.55;
+    q += 0.18*swell(q*3.8+dir*0.52)+0.048*swell(q*9.4-dir*0.3);
+    float n=swell(q*float2(1.3,2.1)+dir*0.52+2.2);
+    float h = 0.56*n+0.29*b+0.15*a+0.05*(swell(q*5.5+dir)-0.5);
+    float edge=1.-smoothstep(0.06,0.205,uv.y);
+    float bank=smoothstep(0.60,0.88,uv.y);
+    float nearBird=smoothstep(0.52,0.94,uv.x)*exp(-13.*abs(uv.y-0.29));
+    float exposure=0.14+0.46*edge+0.23*bank+0.31*nearBird;
+    float3 deep=float3(0.027,0.064,0.063);
+    float3 green=float3(0.09,0.147,0.123);
+    float3 sky=float3(0.135,0.272,0.34);
+    float3 pearl=float3(0.72,0.745,0.68);
+    float3 col=mix(deep,green,smoothstep(0.14,0.77,a)*0.88);
+    col+=float3(0.008,0.022,0.035)*edge;
+    col=mix(col,sky,exposure*smoothstep(0.4,0.68,h));
+    col=mix(col,pearl,exposure*(0.42+0.48*a)*smoothstep(0.657,0.716,h));
+    col+=exposure*float3(0.085,0.09,0.095)*smoothstep(0.75,0.83,h);
+    col+=float3(0.04,0.115,0.128)*exp(-5.*distance(uv,float2(0.73,0.28)));
+    col+=float3(0.025+args[1].y*0.07,0.044+args[1].x*0.04,0.055+args[1].z*0.05)*exp(-6.*abs(uv.y-0.78));
+    col+=0.061*(hashLake(position.xy)-0.5);
+    return float4(col,1);
+}
+"""
+
+private final class LakeView: MTKView {
+    private static let gpu = MTLCreateSystemDefaultDevice()
+    private static let pipeline: MTLRenderPipelineState? = {
+        guard let gpu else { return nil }
+        do {
+            let library = try gpu.makeLibrary(source:lakeSource,options:nil)
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = library.makeFunction(name:"lakeVertex")
+            descriptor.fragmentFunction = library.makeFunction(name:"lakeFragment")
+            descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+            return try gpu.makeRenderPipelineState(descriptor:descriptor)
+        } catch {
+            print("Lake renderer unavailable",error)
+            return nil
+        }
+    }()
+    private static let queue = gpu?.makeCommandQueue()
+    var tide = Tide()
+    var still = false
+    init() {
+        super.init(frame:.zero,device:Self.gpu)
+        preferredFramesPerSecond = 20
+        clearColor = MTLClearColorMake(0.04,0.11,0.12,1)
+        isPaused = true
+    }
+    required init(coder:NSCoder) { fatalError("Programmatic view") }
+    override func draw(_ rect:CGRect) {
+        guard let pass = currentRenderPassDescriptor,let target = currentDrawable,
+              let buffer = Self.queue?.makeCommandBuffer(),
+              let encoder = buffer.makeRenderCommandEncoder(descriptor:pass) else { return }
+        if let pipeline = Self.pipeline {
+            let now = Date()
+            let t = still ? 0 : now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:200 * .pi)/10
+            let viewport = SIMD4<Float>(Float(drawableSize.width),Float(drawableSize.height),Float(t),0)
+            let values = [viewport,SIMD4<Float>(tide.weights(at:now))]
+            encoder.setRenderPipelineState(pipeline)
+            values.withUnsafeBytes { bytes in
+                encoder.setFragmentBytes(bytes.baseAddress!,length:bytes.count,index:0)
+            }
+            encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:3)
+        }
+        encoder.endEncoding()
+        buffer.present(target)
+        buffer.commit()
     }
 }
 
-private struct MainPlotBounds: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = nextValue() ?? value
+#if os(iOS)
+private typealias LakeRepresentable = UIViewRepresentable
+#else
+private typealias LakeRepresentable = NSViewRepresentable
+#endif
+private struct WaterSurface: LakeRepresentable {
+    let tide:Tide
+    let paused:Bool
+    let still:Bool
+    private func update(_ view:LakeView) {
+        view.tide = tide
+        view.still = still
+        view.isPaused = paused
+        view.enableSetNeedsDisplay = paused
+        if paused {
+            #if os(iOS)
+            view.setNeedsDisplay()
+            #else
+            view.needsDisplay = true
+            #endif
+        }
     }
+    #if os(iOS)
+    func makeUIView(context:Context) -> LakeView { LakeView() }
+    func updateUIView(_ view:LakeView,context:Context) { update(view) }
+    #else
+    func makeNSView(context:Context) -> LakeView { LakeView() }
+    func updateNSView(_ view:LakeView,context:Context) { update(view) }
+    #endif
 }
 
 private struct LightField: View {
@@ -162,11 +229,10 @@ private struct LightField: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval:1.0/24, paused:still || suppressLight || !visible || phase != .active)) { context in
-            Canvas { g, size in
-                g.fill(Path(CGRect(origin:.zero,size:size)),with:.color(OrbitPalette.canvas))
-                guard !suppressLight else { return }
-                tide.draw(&g,size:size,date:context.date,still:still)
+        ZStack {
+            OrbitPalette.canvas
+            if !suppressLight {
+                WaterSurface(tide:tide,paused:still || !visible || phase != .active,still:still)
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -477,7 +543,6 @@ struct Dashboard: View {
     @State private var trendAnchor: Date?
     @State private var trendSelection: Date?
     @State private var trendRoute = UUID()
-    @State private var sleepFocus = 6
     @State private var calendarDay = Calendar.current.startOfDay(for: Date())
 
     private func openTrends(_ metric:Metric, day:Date? = nil, end:Date? = nil) {
@@ -538,23 +603,7 @@ struct Dashboard: View {
             LinearGradient(stops:[.init(color:.black,location:0.987),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom)
         }
         .id(item == .trends ? trendRoute.uuidString : item.rawValue)
-        .backgroundPreferenceValue(MainPlotBounds.self) { bounds in
-            GeometryReader { proxy in
-                let plot = bounds.map { proxy[$0] }
-                ZStack {
-                    OrbitPalette.canvas
-                    LightField(tide:tide,visible:page == item)
-                        .mask {
-                            if let plot {
-                                // Start at the lowest possible curve point, following the chart as it scrolls.
-                                LinearGradient(colors:[.clear,.black],
-                                    startPoint:UnitPoint(x:0.5,y:(plot.maxY-55)/max(proxy.size.height,1)),
-                                    endPoint:UnitPoint(x:0.5,y:(plot.maxY+48)/max(proxy.size.height,1)))
-                            } else { Color.black }
-                        }
-                }
-            }.ignoresSafeArea().allowsHitTesting(false)
-        }
+        .background { LightField(tide:tide,visible:page == item) }
     }
 
     var body: some View {
@@ -564,7 +613,7 @@ struct Dashboard: View {
                 ForEach(Page.allCases,id:\.self) { item in
                     NavigationStack {
                         screen(item)
-                        .navigationTitle(item == .overview ? "Orbit" : item.rawValue)
+                        .navigationTitle(item == .overview ? "Swan" : item.rawValue)
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             if item == .trends {
@@ -574,11 +623,7 @@ struct Dashboard: View {
                             }
                             if item == .overview {
                                 ToolbarItem(placement:.principal) {
-                                    HStack(spacing:6) {
-                                        Image("OrbitMark").resizable().frame(width:26,height:26)
-                                            .clipShape(.rect(cornerRadius:7)).accessibilityHidden(true)
-                                        Text("Orbit").font(.headline)
-                                    }
+                                    Text("Swan").font(.system(.title2,design:.serif,weight:.medium)).italic()
                                 }
                                 if radio.ready {
                                     ToolbarItem(placement:.topBarLeading) {
@@ -646,7 +691,7 @@ struct Dashboard: View {
             Button("Delete readings", role: .destructive) { radio.eraseHistory() }
         } message: { Text("This removes \(radio.history.count) local records. Data on your ring stays intact. This cannot be undone.") }
         .fileExporter(isPresented: $exporting, document: document,
-                      contentType: .commaSeparatedText, defaultFilename: "Orbit-" + String(Date().ISO8601Format().prefix(10))) { result in
+                      contentType: .commaSeparatedText, defaultFilename: "Swan-" + String(Date().ISO8601Format().prefix(10))) { result in
             document = nil
             if case .failure(let error) = result { exportError = error.localizedDescription }
         }
@@ -668,7 +713,7 @@ struct Dashboard: View {
                 Image("Orbit").resizable().frame(width:35,height:35)
                     .clipShape(RoundedRectangle(cornerRadius:9,style:.continuous))
                 #endif
-                Text("Orbit").font(.system(.title2,design:.rounded,weight:.bold)).tracking(-0.5)
+                Text("Swan").font(.system(.title2,design:.rounded,weight:.bold)).tracking(-0.5)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }.frame(minHeight:44).foregroundStyle(.white)
                 .accessibilityElement(children:.combine).accessibilityAddTraits(.isHeader)
@@ -778,34 +823,18 @@ struct Dashboard: View {
         #if !targetEnvironment(simulator) && !ORBIT_DEMO
         if !radio.ready || radio.measuring { connection }
         #endif
-        if radio.ready || !radio.chartHistory.isEmpty {
-            if radio.ready && chartMetric != .sleep {
-                VStack(spacing:16) {
+        if chartMetric == .pulse {
+            if radio.ready {
+                AdaptiveRow {
                     sensor(oxygen:false)
-                    Divider()
                     sensor(oxygen:true)
-                }.panel()
+                }
             }
-            if chartMetric == .sleep {
-                Button { openTrends(.sleep) } label: {
-                    Label("View Sleep Trends",systemImage:"chart.xyaxis.line").frame(minHeight:44)
-                }.foregroundStyle(.primary).font(.headline)
-                if radio.ready { sleep }
-            } else {
-                sleep
-                weekPanel
+            if radio.history.contains(where: { $0.reportedHRV != nil || $0.stress != nil || $0.fatigue != nil }) {
+                estimates
             }
-            if chartMetric != .sleep { estimates }
-            if chartMetric != .sleep {
-                Text("Heart rate and oxygen checks are experimental. Use these estimates for personal tracking only.").font(.footnote).foregroundStyle(.secondary)
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Your first sync").font(.title3.bold())
-                Label { Text("Read steps, distance and calories") } icon: { metricIcon(.steps) }
-                Label { Text("Check heart rate and blood oxygen") } icon: { metricIcon(.pulse) }
-                Label { Text("Look for recorded sleep") } icon: { metricIcon(.sleep) }
-            }.font(.subheadline).panel()
+        } else if chartMetric == .sleep && radio.ready {
+            sleepActions
         }
     }
 
@@ -815,7 +844,7 @@ struct Dashboard: View {
     }
 
     private func selectedReading(_ chosen:Int?,dayLabel:String,day:Date,end:Date,recorded:Int?,pulseStamp:Date?) -> some View {
-            VStack(spacing:8) {
+            LakeHeader {
                 Group {
                     if typeSize.isAccessibilitySize { Text(dayLabel.replacingOccurrences(of:"  ·  ",with:"\n")) }
                     else { Label(dayLabel,systemImage:symbol(chartMetric)) }
@@ -827,7 +856,7 @@ struct Dashboard: View {
                         if !typeSize.isAccessibilitySize {
                             Image(systemName:"chevron.right").font(.subheadline.bold()).foregroundStyle(.secondary)
                         }
-                    }.frame(maxWidth:.infinity,minHeight:50).contentShape(Rectangle())
+                    }.frame(minHeight:50).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Open " + chartMetric.rawValue + " trends")
                     .accessibilityValue(chosen.map { chartMetric.format($0,miles:miles) } ?? "No reading")
                 if let n = recorded, chartMetric != .pulse {
@@ -843,7 +872,7 @@ struct Dashboard: View {
                 } else if chartMetric == .pulse, let pulseStamp {
                     Text(pulseStamp.formatted(date:.omitted,time:.shortened)).font(.chartLabel).foregroundStyle(.secondary)
                 }
-            }.frame(maxWidth:.infinity).padding(.top,25)
+            }
     }
 
     private var hero: some View {
@@ -858,8 +887,6 @@ struct Dashboard: View {
         let chosen = values[focus]
         let recorded = chartMetric.series(radio.history,count:7,end:end,through:through).values[focus]
         let pulseStamp = radio.history.last { $0.pulse != nil && $0.date <= end && cal.isDate($0.date,inSameDayAs:dates[focus]) }?.date
-        let valid = values.compactMap { $0 }
-        let mean = Int((Double(valid.reduce(0,+))/Double(max(1,valid.count))).rounded())
         let selectedDay = Calendar.current.isDateInToday(dates[focus]) ? "Today" :
             dates[focus].formatted(.dateTime.weekday(.wide))
         let dayLabel = chartMetric.nightly ? "Night of " + SleepNight.label(dates[focus]) : selectedDay + "  ·  " + dates[focus].formatted(.dateTime.month(.abbreviated).day())
@@ -869,7 +896,7 @@ struct Dashboard: View {
             }
             selectedReading(chosen,dayLabel:dayLabel,day:dates[focus],end:end,recorded:recorded,pulseStamp:pulseStamp)
             FlowGraph(values:values,days:dates,tint:chartMetric.color,focus:$focus,format:{ chartMetric.format($0,miles:miles) },name:chartMetric.rawValue,nights:chartMetric.nightly)
-                .frame(height:193).anchorPreference(key:MainPlotBounds.self,value:.bounds) { $0 }.padding(.horizontal,-18).padding(.top,12)
+                .frame(height:184).padding(.horizontal,-18)
                 .id(chartMetric).transition(.opacity)
             HStack {
                 Button { weekOffset += 1 } label: { Image(systemName:"chevron.left").frame(width:44,height:44).contentShape(Rectangle()) }
@@ -896,12 +923,7 @@ struct Dashboard: View {
                     if item != companions.last { Divider().padding(.leading,typeSize.isAccessibilitySize ? 0 : 42) }
                 }
             }.padding(.vertical,6).padding(.horizontal,16)
-                .glassPanel(chartMetric.color)
-            AdaptiveRow {
-                Text(valid.isEmpty ? "No readings" : "Average  "+chartMetric.format(mean,miles:miles))
-                if !typeSize.isAccessibilitySize { Spacer() }
-                Text(chartMetric.nightly ? "\(valid.count) of 7 nights" : "\(valid.count) of 7 days")
-            }.font(.annotation).monospacedDigit().padding(.horizontal,12).padding(.top,9)
+                .shore(chartMetric.color)
         }
         .animation(still ? nil : .smooth(duration:0.25),value:chartMetric)
         .onAppear {
@@ -920,18 +942,9 @@ struct Dashboard: View {
     private var companions:[Metric] {
         switch chartMetric {
         case .sleep: return [.light,.deep]
-        case .pulse: return [.oxygen,.sleep,.steps]
-        default: return [.distance,.energy,.pulse]
+        case .pulse: return [.oxygen]
+        default: return [.distance,.energy]
         }
-    }
-
-    private func metricIcon(_ item: Metric) -> some View {
-        Image(systemName:symbol(item))
-            .symbolRenderingMode(.monochrome)
-            .font(.body.weight(.regular))
-            .foregroundStyle(chartMetric.color)
-            .frame(width:22)
-            .accessibilityHidden(true)
     }
 
     private func symbol(_ item:Metric) -> String {
@@ -972,101 +985,25 @@ struct Dashboard: View {
         }.panel(lilac)
     }
 
-    private var weekPanel: some View {
-        let week = Week(radio.chartHistory)
-
-        return VStack(alignment:.leading,spacing:14) {
-            AdaptiveRow {
-                Text("Seven nights").font(.sectionTitle)
-                Spacer()
-                Text("\(week.minutes.count) of 7 nights").font(.caption).foregroundStyle(.secondary)
-            }
-            FlowGraph(values:week.nights.map { week.minutes[$0] },days:week.nights,tint:lilac,
-                      focus:$sleepFocus,format:{ Metric.sleep.format($0,miles:false) },name:"Seven nights",nights:true)
-                .frame(height:146)
-            let night = week.nights[sleepFocus]
-            LabeledContent(SleepNight.label(night),
-                           value:week.minutes[night].map { Metric.sleep.format($0,miles:false) } ?? "No reading")
-                .monospacedDigit()
-            if let avg = week.average {
-                LabeledContent("Nightly average", value: Metric.sleep.format(avg, miles: false)).monospacedDigit()
-            }
-            if week.minutes.count < 7 {
-                Text("Only nights with readings contribute to the average.").font(.footnote).foregroundStyle(.secondary)
-            }
-            Button { openTrends(.sleep); trendSelection = night } label: {
-                Label("Sleep trends", systemImage: "chart.xyaxis.line")
-                    .font(.chartLabel).frame(minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(lilac)
-        }.panel()
-    }
-
     private func sensor(oxygen: Bool) -> some View {
-        let metric: Metric = oxygen ? .oxygen : .pulse
         let active = radio.measuring && radio.measuringOxygen == oxygen
-        let last = radio.history.last { metric.value($0) != nil }
-        let live = oxygen ? radio.oxygen : radio.pulse
-        let value = live ?? (active ? nil : last.flatMap(metric.value))
-        return VStack(alignment: .leading, spacing: 9) {
-            AdaptiveRow(spacing:10) {
-                if !typeSize.isAccessibilitySize { metricIcon(metric) }
-                Text(metric.rawValue).font(.chartLabel)
-                Spacer()
-                Text(value.map { metric.format($0, miles: miles) } ?? "—")
-                    .font(.readingUnit).monospacedDigit()
-                    .contentTransition(.numericText())
-            }
-            let points = radio.history.filter { metric.value($0) != nil }.suffix(14)
-            if points.count > 1 {
-                Button { openTrends(metric) } label: {
-                    FlowGraph(values:points.map(metric.value),days:points.map(\.date),tint:metric.color,
-                              focus:.constant(0),intraday:true,compact:true)
-                        .frame(height:52).allowsHitTesting(false).accessibilityHidden(true)
-                }.buttonStyle(.plain).accessibilityLabel(metric.rawValue + " trends")
-            }
-            Text(active ? "Hold still" : last?.date.formatted(date: .abbreviated, time: .shortened) ?? "No readings")
-                .font(.footnote).foregroundStyle(.secondary)
-            if radio.ready {
-                Button(active ? "Stop" : "Measure") {
-                    if active { radio.stopMeasurement() }
-                    else if oxygen { radio.toggleOxygen() }
-                    else { radio.togglePulse() }
-                }.buttonStyle(ActionStyle(tint: metric.color)).disabled((radio.busy || !radio.canRecord) && !active)
-                    .accessibilityLabel((active ? "Stop " : "Measure ") + metric.rawValue)
-            }
-        }
+        let metric: Metric = oxygen ? .oxygen : .pulse
+        return Button {
+            if active { radio.stopMeasurement() }
+            else if oxygen { radio.toggleOxygen() }
+            else { radio.togglePulse() }
+        } label: {
+            Label(active ? "Stop" : (oxygen ? "Check oxygen" : "Check pulse"),systemImage:symbol(metric))
+                .frame(maxWidth:.infinity,minHeight:44)
+        }.buttonStyle(.plain).font(.chartLabel).foregroundStyle(metric.color)
+            .disabled((radio.busy || !radio.canRecord) && !active)
     }
 
-    private var sleep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            AdaptiveRow {
-                Label { Text("Latest sleep").font(.sectionTitle) } icon: { metricIcon(.sleep) }
-                Spacer()
-                if let date = radio.sleepDate {
-                    Text(SleepNight.label(date)).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if let minutes = radio.sleepMinutes {
-                Text(Metric.sleep.format(minutes, miles: false))
-                    .font(.system(.largeTitle, design: .rounded, weight: .medium))
-                    .monospacedDigit().contentTransition(.numericText())
-                NightBreakdown(light:radio.lightMinutes ?? 0,deep:radio.deepMinutes ?? 0)
-                Text("Estimated from recorded stages. Gaps can shorten the total.")
-                    .foregroundStyle(.secondary).font(.footnote)
-            } else {
-                Text("No sleep stages yet. Wear the ring overnight. Orbit checks for sleep when automatic tracking is on.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            if radio.ready {
-                HStack {
-                    Button { radio.refreshSleep() } label: { Text("Sync night").frame(minHeight:44) }
-                    Spacer()
-                    Button { radio.importWeek() } label: { Text("Import 7 days").frame(minHeight:44) }
-                        .accessibilityHint("Import steps and sleep from the last seven days")
-                }.font(.chartLabel).buttonStyle(.plain)
-                    .foregroundStyle(lilac).frame(minHeight: 44).disabled(radio.busy || !radio.canRecord)
-            }
-        }.panel(lilac)
+    private var sleepActions: some View {
+        AdaptiveRow {
+            Button("Sync Night") { radio.refreshSleep() }.frame(maxWidth:.infinity,minHeight:44)
+            Button("Import 7 Days") { radio.importWeek() }.frame(maxWidth:.infinity,minHeight:44)
+        }.font(.chartLabel).buttonStyle(.plain).foregroundStyle(lilac).disabled(radio.busy || !radio.canRecord)
     }
 
     private var ringTools: some View {
@@ -1111,7 +1048,7 @@ struct Dashboard: View {
             }.font(.subheadline).panel()
         }
         VStack(alignment:.leading,spacing:14) {
-            Text("Daily goals").font(.sectionTitle)
+            Text("Goals").font(.sectionTitle)
             Stepper(value: $sleepGoal, in: 240...720, step: 15) {
                 goalLabel("Nightly sleep goal", Metric.sleep.format(sleepGoal, miles: false))
             }
@@ -1119,7 +1056,7 @@ struct Dashboard: View {
             Stepper(value: $goal, in: 500...50000, step: 500) {
                 goalLabel("Daily step goal", goal.formatted())
             }
-        }.panel(lilac)
+        }.padding(.horizontal,8).padding(.top,10)
         VStack(alignment:.leading,spacing:14) {
             Text("Tracking").font(.sectionTitle)
             LabeledContent("Distance") {
@@ -1141,10 +1078,10 @@ struct Dashboard: View {
                 }.tint(aqua)
             }
             if let battery = radio.battery, battery <= 10 {
-                Label("Charge your ring. Automatic pulse and oxygen requests from Orbit are paused.",systemImage:"battery.0percent")
+                Label("Charge your ring. Automatic pulse and oxygen requests from Swan are paused.",systemImage:"battery.0percent")
                     .font(.footnote).foregroundStyle(coral)
             }
-            Text(radio.autoSync ? "Orbit catches up when connected. Background timing depends on iOS." : "Connect your ring to sync manually or update its heart rate schedule.")
+            Text(radio.autoSync ? "Swan catches up when connected. Background timing depends on iOS." : "Connect your ring to sync manually or update its heart rate schedule.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.84))
         }.panel(aqua)
         if radio.ready { ringTools }
@@ -1169,7 +1106,7 @@ struct Dashboard: View {
                 .buttonStyle(.plain).foregroundStyle(coral).disabled(radio.history.isEmpty || radio.busy || radio.archiveError != nil)
             }.padding(.top,12)
             }.tint(aqua).frame(minHeight:44)
-        }.panel(sky)
+        }.padding(18).shore(sky)
     }
 }
 
@@ -1250,21 +1187,23 @@ private struct MetricHeadline: View {
         let formatted = number.map { metric.format($0,miles:miles) } ?? "—"
         let parts = formatted.split(separator:" ",maxSplits:1)
         let unit = metric == .steps ? "steps" : parts.count == 2 ? String(parts[1]) : nil
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:2)) : AnyLayout(HStackLayout(alignment:.firstTextBaseline,spacing:9))
+        let layout = AnyLayout(VStackLayout(alignment:.leading,spacing:1))
         layout {
             Text(metric.nightly ? formatted : String(parts.first ?? "—"))
                 .font(.reading).monospacedDigit().contentTransition(.numericText())
-                .dynamicTypeSize(max(typeSize,.accessibility2))
+                .dynamicTypeSize(max(typeSize,.accessibility2)).foregroundStyle(OrbitPalette.ivory)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.72)
             if !metric.nightly, let unit, number != nil {
-                Text(unit).font(.readingUnit).foregroundStyle(.secondary)
+                Text(unit).font(.chartLabel).foregroundStyle(.secondary)
             }
-        }.multilineTextAlignment(.center).accessibilityElement(children:.combine)
+        }.multilineTextAlignment(.leading).accessibilityElement(children:.combine)
     }
 }
 
 private struct NightBreakdown: View {
     let light: Int
     let deep: Int
+    let selected:Metric
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
@@ -1278,8 +1217,8 @@ private struct NightBreakdown: View {
             }.frame(height:9).accessibilityHidden(true)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(spacing:18))
             layout {
-                stage("Light sleep",light,sky)
-                stage("Deep sleep",deep,lilac)
+                if selected != .light { stage("Light sleep",light,sky) }
+                if selected != .deep { stage("Deep sleep",deep,lilac) }
             }
         }
     }
@@ -1404,7 +1343,7 @@ private struct Trends: View {
                 let current = graph.dates[index]
                 let number = graph.values[index]
                 VStack(alignment: .leading, spacing: 12) {
-                    VStack(spacing:8) {
+                    LakeHeader {
                         if !singleNight {
                             Text(metric.nightly ? SleepNight.label(current) : current.formatted(date:.abbreviated,time:daily ? .omitted : .shortened))
                                 .font(.chartLabel).foregroundStyle(metric.color)
@@ -1413,11 +1352,11 @@ private struct Trends: View {
                         if !singleNight {
                             Text(coverage(count:data.count)).font(.chartLabel).foregroundStyle(.primary.opacity(0.82))
                         }
-                    }.multilineTextAlignment(.center).frame(maxWidth:.infinity).padding(.top,singleNight ? 0 : 15)
+                    }
                     if metric.nightly && days == 1 {
                         if let stages = SleepNight.stages(history,morning:current) {
                             VStack(alignment:.leading,spacing:14) {
-                                NightBreakdown(light:stages.light,deep:stages.deep)
+                                NightBreakdown(light:stages.light,deep:stages.deep,selected:metric)
                                 Divider()
                                 HStack {
                                     Text(metric == .sleep ? "Nightly goal" : "Total asleep")
@@ -1425,37 +1364,30 @@ private struct Trends: View {
                                     Text(Metric.sleep.format(metric == .sleep ? sleepGoal : stages.light+stages.deep,miles:false))
                                         .fontWeight(.semibold)
                                 }.font(.subheadline).monospacedDigit()
-                            }.panel(lilac)
+                            }.padding(18).shore(lilac)
                         }
                     } else {
                         FlowGraph(values:graph.values,days:graph.dates,tint:metric.color,
                                   focus:Binding(get:{ index },set:{ if graph.dates.indices.contains($0) { selection = graph.dates[$0] } }),
                                   intraday:!daily,format:{ metric.format($0,miles:miles) },name:metric.rawValue,nights:metric.nightly)
-                            .frame(height:193).anchorPreference(key:MainPlotBounds.self,value:.bounds) { $0 }.padding(.horizontal,-18)
+                            .frame(height:184).padding(.horizontal,-18)
                             .id(metric.rawValue + String(days))
-                        summary(data).panel(metric.color)
+                        if data.count > 1 {
+                            summary(data).padding(.horizontal,18).padding(.vertical,15).shore(metric.color)
+                        }
                     }
                 }
                 DisclosureGroup("About these readings") {
                     Text(note).font(.footnote).foregroundStyle(.secondary).padding(.top,6)
                 }.font(.subheadline).tint(.primary).frame(minHeight:44)
-                if !(metric.nightly && days == 1) {
-                Text(metric.nightly ? "Nightly readings" : days > 1 ? "Daily readings" : "Recent readings").font(.headline)
-                ForEach(data.suffix(days > 1 ? 30 : 12).reversed()) { sample in
-                    AdaptiveRow(spacing:12) {
-                        if !typeSize.isAccessibilitySize {
-                        Circle().fill(sample.id == current ? metric.color : .clear).frame(width:6,height:6)
-                            .accessibilityHidden(true)
+                if !singleNight && data.count > 1 {
+                    DisclosureGroup("Other readings") {
+                        ForEach(data.reversed().filter { $0.id != current }) { sample in
+                            LabeledContent(metric.nightly ? SleepNight.label(sample.id) : sample.id.formatted(date:daily ? .abbreviated : .omitted,time:daily ? .omitted : .standard),
+                                value:metric.format(sample.value,miles:miles))
+                                .monospacedDigit().frame(minHeight:44)
                         }
-                        Text(metric.nightly ? SleepNight.label(sample.id) : sample.id.formatted(date: .abbreviated, time: daily ? .omitted : .standard))
-                            .font(.subheadline).foregroundStyle(.white.opacity(0.86))
-                        Spacer(minLength:0)
-                        Text(metric.format(sample.value,miles:miles))
-                            .font(.body.weight(.medium)).monospacedDigit().multilineTextAlignment(.trailing)
-                    }.frame(minHeight:44).accessibilityElement(children:.combine)
-                        .accessibilityAddTraits(sample.id == current ? .isSelected : [])
-                    Divider()
-                }
+                    }.font(.subheadline).tint(.primary).frame(minHeight:44)
                 }
             } else {
                 ContentUnavailableView {
@@ -1519,20 +1451,18 @@ private struct Trends: View {
         let average = Int((Double(values.reduce(0, +)) / Double(values.count)).rounded())
         return VStack(alignment: .leading, spacing: 12) {
             if days == 1 && metric.cumulative {
-                AdaptiveRow {
-                    summaryCell("First reading",values[0])
-                    summaryCell("Latest reading",values[values.count-1])
+                if let first = data.first, let last = data.last {
+                    let elapsed = Duration.seconds(last.id.timeIntervalSince(first.id))
+                    LabeledContent("Time covered",value:elapsed.formatted(.units(allowed:[.hours,.minutes,.seconds],width:.abbreviated,maximumUnitCount:2)))
                 }
-            } else {
+            } else if data.count > 1 {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:12)) : AnyLayout(HStackLayout(spacing:8))
                 layout {
-                    summaryCell("Low", values.min() ?? 0)
                     summaryCell("Average", average)
-                    summaryCell("High", values.max() ?? 0)
+                    if let low = values.min(), let high = values.max(), high > low {
+                        summaryCell("High − low", high-low)
+                    }
                 }
-            }
-            if days > 1 && !metric.cumulative && !metric.nightly {
-                Text("Latest reading per day").font(.footnote).foregroundStyle(.white.opacity(0.84))
             }
             if days > 1 && metric == .steps {
                 let measured = metric.series(history.filter { $0.starter != true },count:days,end:anchor ?? Date()).values.compactMap { $0 }

@@ -9,5 +9,5 @@ fi
 derived=$(mktemp -d)
 destination="platform=iOS Simulator,id=$device"
 xcodebuild -quiet -project Orbit.xcodeproj -scheme Orbit -configuration Debug -destination "$destination" -derivedDataPath "$derived" build
-xcrun simctl install "$device" "$derived/Build/Products/Debug-iphonesimulator/Orbit.app"
+xcrun simctl install "$device" "$derived/Build/Products/Debug-iphonesimulator/Swan.app"
 xcodebuild -project Tools/UITests/OrbitUITests.xcodeproj -scheme OrbitUITests -destination "$destination" -derivedDataPath "$derived/UI" -parallel-testing-enabled NO test

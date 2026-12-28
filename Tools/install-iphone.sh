@@ -6,7 +6,7 @@ derived=$(mktemp -d)
 xcodebuild -quiet -project Orbit.xcodeproj -scheme Orbit -configuration Debug \
   -destination "platform=iOS,id=$phone" -derivedDataPath "$derived" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
-app="$derived/Build/Products/Debug-iphoneos/Orbit.app"
+app="$derived/Build/Products/Debug-iphoneos/Swan.app"
 codesign --verify --strict "$app"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 xcrun devicectl device install app --device "$phone" "$app"

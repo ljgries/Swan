@@ -214,7 +214,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
             archiveError = nil
             return true
         } catch {
-            archiveError = "New readings haven’t been saved. Try again before closing Orbit."
+            archiveError = "New readings haven’t been saved. Try again before closing Swan."
             return false
         }
     }
@@ -271,7 +271,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         guard central.state == .poweredOn else {
             clear()
             switch central.state {
-            case .unauthorized: status = "Allow Orbit to use Bluetooth in Settings."
+            case .unauthorized: status = "Allow Swan to use Bluetooth in Settings."
             case .poweredOff: status = "Turn Bluetooth on to find your ring."
             case .unsupported: status = "Bluetooth is unavailable on this device."
             default: status = "Waiting for Bluetooth…"

@@ -59,19 +59,26 @@ final class OrbitUITests: XCTestCase {
              .press(forDuration:0.12,thenDragTo:chart.coordinate(withNormalizedOffset:CGVector(dx:0.84,dy:0.4)))
         let second = chart.value as? String
         XCTAssertNotEqual(first,second)
-        let before = chart.frame.minY
-        chart.coordinate(withNormalizedOffset:CGVector(dx:0.6,dy:0.8))
-             .press(forDuration:0.12,thenDragTo:chart.coordinate(withNormalizedOffset:CGVector(dx:0.6,dy:-0.6)))
-        let after = chart.frame.minY
+        // Movement fits on one screen. Pulse has additional rows beneath
+        // the shared graph, so a vertical drag can actually scroll here.
+        app.buttons["Pulse"].tap()
+        let pulse = app.otherElements["Heart rate"]
+        let selectedPulse = pulse.value as? String
+        XCTAssertNotNil(selectedPulse)
+        let before = pulse.frame.minY
+        pulse.coordinate(withNormalizedOffset:CGVector(dx:0.6,dy:0.8))
+             .press(forDuration:0.12,thenDragTo:pulse.coordinate(withNormalizedOffset:CGVector(dx:0.6,dy:-0.6)))
+        let after = pulse.frame.minY
         XCTAssertLessThan(after,before-40)
-        XCTAssertEqual(second,chart.value as? String)
+        XCTAssertEqual(selectedPulse,pulse.value as? String)
     }
     @MainActor func testSwipe() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
         app.launch()
         XCTAssertTrue(app.buttons["Movement"].waitForExistence(timeout:6))
-        let chart=app.otherElements["Steps"]
+        app.buttons["Pulse"].tap()
+        let chart=app.otherElements["Heart rate"]
         let baseline=chart.frame.minY
         chart.swipeUp(velocity:.slow)
         Thread.sleep(forTimeInterval:0.6)

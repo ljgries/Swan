@@ -1,12 +1,13 @@
 import SwiftUI
 
-let ink = Color(red: 0.045, green: 0.063, blue: 0.092)
-let aqua = Color(red: 0.45, green: 0.94, blue: 0.79)
-let sky = Color(red: 0.47, green: 0.79, blue: 1)
-let coral = Color(red: 1, green: 0.57, blue: 0.56)
-let lilac = Color(red: 0.77, green: 0.70, blue: 1)
+let ink = Color(red:0.025,green:0.092,blue:0.093)
+let aqua = Color(red:0.66,green:0.88,blue:0.81)
+let sky = Color(red:0.64,green:0.83,blue:0.89)
+let coral = Color(red:1,green:0.64,blue:0.46)
+let lilac = Color(red:0.81,green:0.85,blue:0.98)
 
 enum OrbitPalette {
-    static let surface = Color(red:0.085,green:0.101,blue:0.135)
-    static let canvas = Color(red:0.018,green:0.035,blue:0.057)
+    static let surface = Color(red:0.056,green:0.15,blue:0.15)
+    static let canvas = Color(red:0.019,green:0.061,blue:0.067)
+    static let ivory = Color(red:1,green:0.97,blue:0.91)
 }
