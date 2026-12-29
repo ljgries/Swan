@@ -32,7 +32,9 @@ For macOS, run `bash Tools/preview-mac.sh` for a demo or `bash Tools/package-mac
 
 Slide across the chart to select a day, then tap the main reading to open Trends. Choose Movement, Pulse, or Sleep to switch metrics. Sleep groups readings by night, so a Sunday bedtime and Monday wake-up stay together.
 
-The swan in the header matches the app icon. Metal renders the lake reflections behind the charts. Reduce Motion pauses the water, and Reduce Transparency removes it. Controls use Liquid Glass on iOS 26 and later.
+The swan shows your current local time, even when you’re looking at an earlier day. The white arc ahead of its breast marks the hour. The smaller arc at its beak marks the minute. When the two line up, the arcs move apart so you can still see both.
+
+Movement, Pulse, and Sleep share a white chart line over the same lake reflections. Metal renders the water. Reduce Motion pauses the water, and Reduce Transparency removes it. Controls use Liquid Glass on iOS 26 and later.
 
 ## What gets saved
 
@@ -53,6 +55,13 @@ Run the packet tests from the project root with an active Xcode toolchain.
 ```sh
 sh Tools/build Orbit/Packet.swift Tools/Test.swift -o /tmp/orbit-packets
 /tmp/orbit-packets
+```
+
+To check the clock at every minute of the day and in a half-hour time zone, run this on macOS.
+
+```sh
+xcrun swiftc Orbit/Colors.swift Orbit/Components.swift Orbit/Typography.swift Tools/SwanTimeTests.swift -o /tmp/swan-clock
+/tmp/swan-clock
 ```
 
 For the UI tests, boot an iPhone simulator and run `bash Tools/UITests/run.sh` with the default simulator bundle identifier.

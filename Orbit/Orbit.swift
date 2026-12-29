@@ -1,4 +1,5 @@
 import SwiftUI
+import MetalKit
 import CoreBluetooth
 import UniformTypeIdentifiers
 
@@ -51,38 +52,6 @@ import UIKit
     }
 }
 
-// All tabs sample the same light field. Only the relative brightness changes.
-private struct Tide {
-    typealias Weights = SIMD4<Double>
-    private var from: Weights = .zero
-    private var to: Weights = .zero
-    private var start = Date.distantPast
-
-    func weights(at date:Date) -> Weights {
-        let u = min(1,max(0,date.timeIntervalSince(start)/1.85))
-        return from + (to - from) * (u*u*(3-2*u))
-    }
-
-    mutating func emphasize(_ metric:Metric?, animated:Bool) {
-        let now = Date()
-        let target: Weights
-        switch metric {
-        case nil: target = Weights(repeating:0.24)
-        case .pulse,.energy: target = [0,1,0,0]
-        case .sleep,.light,.deep: target = [0,0,1,0]
-        case .distance,.oxygen: target = [0,0,0,1]
-        default: target = [1,0,0,0]
-        }
-        guard target != to else { return }
-        from = animated && start != .distantPast ? weights(at:now) : target
-        to = target
-        start = now
-    }
-
-}
-
-import MetalKit
-
 // Render reflected sky from a distorted wave field. Static grain is in screen
 // space so the fine texture never scintillates as the reflections change.
 private let lakeSource = """
@@ -130,7 +99,7 @@ fragment float4 lakeFragment(float4 position [[position]], constant float4 *args
     col=mix(col,pearl,exposure*(0.42+0.48*a)*smoothstep(0.657,0.716,h));
     col+=exposure*float3(0.085,0.09,0.095)*smoothstep(0.75,0.83,h);
     col+=float3(0.04,0.115,0.128)*exp(-5.*distance(uv,float2(0.73,0.28)));
-    col+=float3(0.025+args[1].y*0.07,0.044+args[1].x*0.04,0.055+args[1].z*0.05)*exp(-6.*abs(uv.y-0.78));
+    col+=float3(0.040,0.060,0.067)*exp(-6.*abs(uv.y-0.78));
     col+=0.061*(hashLake(position.xy)-0.5);
     return float4(col,1);
 }
@@ -153,7 +122,6 @@ private final class LakeView: MTKView {
         }
     }()
     private static let queue = gpu?.makeCommandQueue()
-    var tide = Tide()
     var still = false
     init() {
         super.init(frame:.zero,device:Self.gpu)
@@ -170,7 +138,7 @@ private final class LakeView: MTKView {
             let now = Date()
             let t = still ? 0 : now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy:200 * .pi)/10
             let viewport = SIMD4<Float>(Float(drawableSize.width),Float(drawableSize.height),Float(t),0)
-            let values = [viewport,SIMD4<Float>(tide.weights(at:now))]
+            let values = [viewport]
             encoder.setRenderPipelineState(pipeline)
             values.withUnsafeBytes { bytes in
                 encoder.setFragmentBytes(bytes.baseAddress!,length:bytes.count,index:0)
@@ -189,11 +157,9 @@ private typealias LakeRepresentable = UIViewRepresentable
 private typealias LakeRepresentable = NSViewRepresentable
 #endif
 private struct WaterSurface: LakeRepresentable {
-    let tide:Tide
     let paused:Bool
     let still:Bool
     private func update(_ view:LakeView) {
-        view.tide = tide
         view.still = still
         view.isPaused = paused
         view.enableSetNeedsDisplay = paused
@@ -218,7 +184,6 @@ private struct LightField: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.scenePhase) private var phase
-    let tide:Tide
     let visible:Bool
     private var suppressLight: Bool {
         #if targetEnvironment(simulator)
@@ -232,7 +197,7 @@ private struct LightField: View {
         ZStack {
             OrbitPalette.canvas
             if !suppressLight {
-                WaterSurface(tide:tide,paused:still || !visible || phase != .active,still:still)
+                WaterSurface(paused:still || !visible || phase != .active,still:still)
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -354,19 +319,9 @@ private struct FlowGraph: View {
                     area.addLine(to:CGPoint(x:x1,y:floor+25))
                     area.addLine(to:CGPoint(x:x0,y:floor+25))
                     area.closeSubpath()
-                    g.fill(area,with:.linearGradient(Gradient(colors:[tint.opacity(0.49),tint.opacity(0.16),tint.opacity(0)]),startPoint:.zero,endPoint:CGPoint(x:0,y:size.height)))
-                    if !compact && values[focus] != nil {
-                        g.fill(area,with:.radialGradient(Gradient(colors:[tint.opacity(0.36),.clear]),
-                                                         center:point,startRadius:0,endRadius:90))
-                    }
-                    // Clip the composited blur, keeping the stroke itself crisp.
-                    var underCurve = g
-                    underCurve.clip(to:area)
-                    underCurve.drawLayer { layer in
-                        layer.addFilter(.blur(radius:7))
-                        layer.stroke(path,with:.color(tint.opacity(0.62)),lineWidth:4)
-                    }
-                    g.stroke(path,with:.linearGradient(Gradient(colors:[tint,.white,tint]),startPoint:.zero,endPoint:CGPoint(x:size.width,y:0)),lineWidth:compact ? 1.6 : 2.1)
+                    g.fill(area,with:.linearGradient(Gradient(colors:[.white.opacity(0.17),.white.opacity(0.055),.clear]),
+                                                      startPoint:.zero,endPoint:CGPoint(x:0,y:size.height)))
+                    g.stroke(path,with:.color(.white),style:StrokeStyle(lineWidth:compact ? 1.5 : 2,lineCap:.round,lineJoin:.round))
                     let radius: CGFloat = compact || values.count > 14 ? 1.8 : 2.8
                     for p in run where run.count <= 32 {
                         g.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:2*radius,height:2*radius)),with:.color(.white))
@@ -384,7 +339,7 @@ private struct FlowGraph: View {
             if !compact && values[focus] != nil {
                 Circle().fill(.white).frame(width:8,height:8)
                     .padding(10)
-                    .background(RadialGradient(colors:[tint.opacity(0.52),ink.opacity(0.42)],center:.center,startRadius:0,endRadius:14),in:Circle())
+                    .background(RadialGradient(colors:[tint.opacity(0.16),ink.opacity(0.60)],center:.center,startRadius:0,endRadius:14),in:Circle())
                     .floating(Circle(),tint:tint)
                     .overlay(Circle().stroke(LinearGradient(colors:[.white,tint.opacity(0.5)],startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:1.3))
                     .position(point)
@@ -492,7 +447,7 @@ private extension View {
 }
 
 private struct ActionStyle: ButtonStyle {
-    var tint: Color = aqua
+    var tint: Color = OrbitPalette.pearl
     var filled = false
     @Environment(\.isEnabled) private var enabled
 
@@ -567,15 +522,6 @@ struct Dashboard: View {
     @State private var document: CSVFile?
     @State private var exportError: String?
 
-    @State private var tide = Tide()
-    private var activeMetric: Metric? {
-        switch page {
-        case .overview: chartMetric
-        case .trends: selectedMetric
-        case .ring: nil
-        }
-    }
-
     private func screen(_ item: Page) -> some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -603,7 +549,7 @@ struct Dashboard: View {
             LinearGradient(stops:[.init(color:.black,location:0.987),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom)
         }
         .id(item == .trends ? trendRoute.uuidString : item.rawValue)
-        .background { LightField(tide:tide,visible:page == item) }
+        .background { LightField(visible:page == item) }
     }
 
     var body: some View {
@@ -642,7 +588,7 @@ struct Dashboard: View {
                                         #else
                                         HStack(spacing:5) {
                                             Image(systemName:radio.ready ? "circle.inset.filled" : "circle.dashed")
-                                                .foregroundStyle(radio.ready ? aqua : Color.secondary)
+                                                .foregroundStyle(radio.ready ? OrbitPalette.pearl : Color.secondary)
                                             Text((radio.ready ? radio.battery : nil).map { "\($0)%" } ?? (radio.ready ? "Connected" : radio.selected == nil ? "Offline" : "Connecting"))
                                         }
                                         #endif
@@ -664,7 +610,7 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity)
         .background(ink.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .tint(aqua)
+        .tint(OrbitPalette.pearl)
         #if targetEnvironment(simulator)
         .task {
             guard CommandLine.arguments.contains("--lighting-preview"), !still else { return }
@@ -676,9 +622,6 @@ struct Dashboard: View {
         #endif
         .onReceive(NotificationCenter.default.publisher(for:.NSCalendarDayChanged)) { _ in
             calendarDay = Calendar.current.startOfDay(for:Date())
-        }
-        .onChange(of: activeMetric,initial:true) { _, metric in
-            tide.emphasize(metric,animated:!still)
         }
         .onChange(of: phase) { _, value in
             if value == .active { calendarDay = Calendar.current.startOfDay(for:Date()) }
@@ -732,10 +675,10 @@ struct Dashboard: View {
                     #if targetEnvironment(simulator) || ORBIT_DEMO
                     Label("Sample data",systemImage:"iphone")
                     #else
-                    Circle().fill(radio.ready ? aqua : Color.secondary).frame(width: 7, height: 7)
+                    Circle().fill(radio.ready ? OrbitPalette.pearl : Color.secondary).frame(width: 7, height: 7)
                     Text(radio.ready ? "Connected" : radio.selected != nil ? "Connecting" : "Offline")
                     if let battery = radio.battery {
-                        Text("\(battery)%").foregroundStyle(battery < 15 ? coral : aqua)
+                        Text("\(battery)%").foregroundStyle(battery < 15 ? coral : OrbitPalette.pearl)
                     }
                 #endif
                 }.font(.annotation).monospacedDigit()
@@ -753,7 +696,7 @@ struct Dashboard: View {
                         Image(systemName: item.icon).font(.headline)
                         Text(item.rawValue).font(.caption.weight(.semibold))
                     }.frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(page == item ? aqua : Color.secondary)
+                        .foregroundStyle(page == item ? OrbitPalette.pearl : Color.secondary)
                         .background(.white.opacity(page == item ? 0.12 : 0), in: Capsule())
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(page == item ? .isSelected : [])
@@ -772,7 +715,7 @@ struct Dashboard: View {
                     Button { radio.disconnect() } label: {
                         Text(radio.ready ? "Disconnect" : "Cancel")
                             .font(.chartLabel).frame(minHeight:44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(aqua)
+                    }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
                 }
             }
             if radio.selected == nil {
@@ -783,7 +726,7 @@ struct Dashboard: View {
                     } label: {
                         Label("Reconnect saved ring",systemImage:"arrow.clockwise")
                             .frame(maxWidth:.infinity,minHeight:44)
-                    }.buttonStyle(.plain).foregroundStyle(aqua)
+                    }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
                 }
                 ForEach(radio.found, id: \.identifier) { p in
                     Button {
@@ -965,7 +908,7 @@ struct Dashboard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Ring estimates").font(.sectionTitle)
                 Spacer()
-                Text("Experimental").font(.caption.weight(.medium)).foregroundStyle(lilac)
+                Text("Experimental").font(.caption.weight(.medium)).foregroundStyle(OrbitPalette.pearl)
             }
             ForEach([Metric.hrv, .stress, .fatigue], id: \.self) { metric in
                 let value = radio.history.last { metric.value($0) != nil }.flatMap(metric.value)
@@ -982,7 +925,7 @@ struct Dashboard: View {
             }
             Text("These estimates come from oxygen checks. Their meaning and scales are unverified.")
                 .font(.footnote).foregroundStyle(.secondary)
-        }.panel(lilac)
+        }.panel(OrbitPalette.pearl)
     }
 
     private func sensor(oxygen: Bool) -> some View {
@@ -1003,7 +946,7 @@ struct Dashboard: View {
         AdaptiveRow {
             Button("Sync Night") { radio.refreshSleep() }.frame(maxWidth:.infinity,minHeight:44)
             Button("Import 7 Days") { radio.importWeek() }.frame(maxWidth:.infinity,minHeight:44)
-        }.font(.chartLabel).buttonStyle(.plain).foregroundStyle(lilac).disabled(radio.busy || !radio.canRecord)
+        }.font(.chartLabel).buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl).disabled(radio.busy || !radio.canRecord)
     }
 
     private var ringTools: some View {
@@ -1012,7 +955,7 @@ struct Dashboard: View {
             Button { radio.locate() } label: {
                 Label("Signal connected ring", systemImage: "dot.radiowaves.left.and.right")
                     .font(.chartLabel).frame(minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(aqua)
+            }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
             Divider()
             LabeledContent("Ring heart rate", value:radio.scheduleConfirmed.map { $0 ? "Every 30 min" : "Off" } ?? "Unconfirmed")
                 .font(.chartLabel)
@@ -1021,7 +964,7 @@ struct Dashboard: View {
                 .font(.headline).monospacedDigit()
             Text("Unconfirmed readings appear only in CSV exports. They do not affect trends.")
                 .font(.footnote).foregroundStyle(.secondary)
-            Button("Import stored samples") { radio.importRawHistory() }.disabled(!radio.canRecord).buttonStyle(ActionStyle(tint: sky))
+            Button("Import stored samples") { radio.importRawHistory() }.disabled(!radio.canRecord).buttonStyle(ActionStyle(tint: OrbitPalette.pearl))
         }.panel().disabled(radio.busy)
     }
 
@@ -1067,6 +1010,7 @@ struct Dashboard: View {
             }
             Divider()
             Toggle("Automatic tracking", isOn: $radio.autoSync)
+                .tint(Color(red:0.36,green:0.53,blue:0.54))
             if radio.autoSync {
                 DisclosureGroup("Tracking intervals") {
                     VStack(spacing:10) {
@@ -1075,7 +1019,7 @@ struct Dashboard: View {
                             LabeledContent(row.0,value:row.1)
                         }
                     }.font(.subheadline).monospacedDigit().padding(.top,10)
-                }.tint(aqua)
+                }.tint(OrbitPalette.pearl)
             }
             if let battery = radio.battery, battery <= 10 {
                 Label("Charge your ring. Automatic pulse and oxygen requests from Swan are paused.",systemImage:"battery.0percent")
@@ -1083,7 +1027,7 @@ struct Dashboard: View {
             }
             Text(radio.autoSync ? "Swan catches up when connected. Background timing depends on iOS." : "Connect your ring to sync manually or update its heart rate schedule.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.84))
-        }.panel(aqua)
+        }.panel(OrbitPalette.pearl)
         if radio.ready { ringTools }
         VStack(alignment:.leading,spacing:8) {
             LabeledContent("Local history") {
@@ -1105,8 +1049,8 @@ struct Dashboard: View {
                 .font(.chartLabel).frame(maxWidth: .infinity, minHeight: 44)
                 .buttonStyle(.plain).foregroundStyle(coral).disabled(radio.history.isEmpty || radio.busy || radio.archiveError != nil)
             }.padding(.top,12)
-            }.tint(aqua).frame(minHeight:44)
-        }.padding(18).shore(sky)
+            }.tint(OrbitPalette.pearl).frame(minHeight:44)
+        }.padding(18).shore(OrbitPalette.pearl)
     }
 }
 
@@ -1128,15 +1072,7 @@ private enum Metric: String, CaseIterable {
     case steps = "Steps", distance = "Distance", energy = "Energy", pulse = "Heart rate"
     case oxygen = "Blood oxygen", sleep = "Sleep", light = "Light sleep", deep = "Deep sleep", battery = "Battery"
 
-    var color: Color {
-        switch self {
-        case .pulse: coral
-        case .energy: Color(red:1,green:0.75,blue:0.52)
-        case .oxygen, .distance: sky
-        case .sleep, .light, .deep: lilac
-        default: aqua
-        }
-    }
+    var color: Color { OrbitPalette.pearl }
 
     var nightly: Bool { self == .sleep || self == .deep || self == .light }
     var cumulative: Bool { self == .steps || self == .distance || self == .energy }
@@ -1211,14 +1147,14 @@ private struct NightBreakdown: View {
                 let gap: CGFloat = light > 0 && deep > 0 ? 3 : 0
                 let width = max(0,proxy.size.width-gap)
                 HStack(spacing:gap) {
-                    Capsule().fill(sky.gradient).frame(width:width*CGFloat(light)/CGFloat(max(1,light+deep)))
-                    Capsule().fill(lilac.gradient).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
+                    Capsule().fill(OrbitPalette.pearl.gradient).frame(width:width*CGFloat(light)/CGFloat(max(1,light+deep)))
+                    Capsule().fill(OrbitPalette.pearl.opacity(0.42)).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
                 }
             }.frame(height:9).accessibilityHidden(true)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(spacing:18))
             layout {
-                if selected != .light { stage("Light sleep",light,sky) }
-                if selected != .deep { stage("Deep sleep",deep,lilac) }
+                if selected != .light { stage("Light sleep",light,OrbitPalette.pearl) }
+                if selected != .deep { stage("Deep sleep",deep,OrbitPalette.pearl) }
             }
         }
     }
@@ -1364,7 +1300,7 @@ private struct Trends: View {
                                     Text(Metric.sleep.format(metric == .sleep ? sleepGoal : stages.light+stages.deep,miles:false))
                                         .fontWeight(.semibold)
                                 }.font(.subheadline).monospacedDigit()
-                            }.padding(18).shore(lilac)
+                            }.padding(18).shore(OrbitPalette.pearl)
                         }
                     } else {
                         FlowGraph(values:graph.values,days:graph.dates,tint:metric.color,
