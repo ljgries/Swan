@@ -14,11 +14,17 @@ I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smar
 
 [See Trends, sleep stages, and Ring settings](docs/README.md) · Screenshots use simulator data.
 
+## Where to buy a ring
+
+Mine was sold as **SMART RING**. The [JRING protocol author](https://github.com/saksham2001/Smart-Ring-Protocol#readme) links to [this ring on AliExpress](https://www.aliexpress.us/item/3256810466598469.html). There’s also a [JRing Smart Ring listing on eBay US](https://www.ebay.com/itm/307327480890).
+
+I haven’t verified either seller’s current stock against my ring. Before buying, ask whether the ring uses the JRing app and check the Bluetooth details below if the seller can provide them.
+
 ## Will it work with my ring?
 
-Mine shows up as `SMART_RING` in Bluetooth and pairs with the JRING app. It exposes service `56FF` with characteristics `33F3` and `33F4`. Those are better clues than the name alone. I haven’t confirmed the retail model. Swan targets this Bluetooth protocol and doesn’t connect to Oura hardware.
+Mine shows up as `SMART_RING` in Bluetooth and pairs with the JRING app. It exposes service `56FF` with characteristics `33F3` and `33F4`. Those are better clues than the name alone. Mine reports firmware `003A002AV138`. I haven’t confirmed a unique retail model number. Swan targets this Bluetooth protocol and doesn’t connect to Oura hardware.
 
-I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen readings on my ring. Swan can also group compatible sleep records by night, keeping both sides of midnight together. I haven’t verified sleep stages on this hardware. Treat the measurements as experimental, especially the fields labeled HRV, stress, and fatigue.
+I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen readings on my ring. Swan can also group compatible sleep records by night, keeping both sides of midnight together. I’ve received sleep blocks, but their stage labels and completeness are unverified. Treat the measurements as experimental, especially the fields labeled HRV, stress, and fatigue.
 
 ## Try it
 
