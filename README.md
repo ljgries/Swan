@@ -7,12 +7,14 @@ I got a JRING-compatible smart ring in a white elephant gift exchange. I wanted 
 I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smart-Ring-Protocol](https://github.com/saksham2001/Smart-Ring-Protocol) and [PulseLoopiOS](https://github.com/saksham2001/PulseLoopiOS). If you’ve got an inexpensive smart ring and want to hack together your own take on an Oura Ring, I hope Swan gives you a starting point.
 
 <p align="center">
-  <img src="docs/move.png" width="31%" alt="Movement with a seven-day step chart">
-  <img src="docs/pulse.png" width="31%" alt="Pulse and related readings">
-  <img src="docs/sleep.png" width="31%" alt="Sleep grouped by night">
+  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4"><img src="docs/Swan.webp" width="286" alt="Swan opens from its widget, shows the swan clock, then switches from movement to pulse, sleep and a 30-night chart."></a>
 </p>
 
-[See Trends, sleep stages, and Ring settings](docs/README.md) · Screenshots use simulator data.
+<p align="center">
+  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4">15-second walkthrough (MP4)</a> · <a href="docs/README.md">Still screenshots</a>
+</p>
+
+The walkthrough uses sample data in the iPhone simulator. The opening shows the widget on a staged Home Screen.
 
 ## Where to buy a ring
 
