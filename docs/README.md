@@ -2,7 +2,7 @@
 
 [Back to the project](../README.md)
 
-Build 35, captured in the iPhone simulator with fictional readings.
+Build 23, captured in the iPhone simulator with fictional readings.
 
 ## Overview
 

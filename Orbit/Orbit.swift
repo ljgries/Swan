@@ -198,7 +198,6 @@ private struct LightField: View {
             OrbitPalette.canvas
             if !suppressLight {
                 WaterSurface(paused:still || !visible || phase != .active,still:still)
-                LinearGradient(colors:[.clear,Color(red:0.01,green:0.075,blue:0.09).opacity(0.58),Color(red:0.012,green:0.08,blue:0.10).opacity(0.78),.clear],startPoint:.top,endPoint:.bottom)
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -320,9 +319,9 @@ private struct FlowGraph: View {
                     area.addLine(to:CGPoint(x:x1,y:floor+25))
                     area.addLine(to:CGPoint(x:x0,y:floor+25))
                     area.closeSubpath()
-                    g.fill(area,with:.linearGradient(Gradient(colors:[Color(red:0.64,green:0.89,blue:0.90).opacity(0.52),Color(red:0.48,green:0.81,blue:0.83).opacity(0.19),.clear]),
+                    g.fill(area,with:.linearGradient(Gradient(colors:[.white.opacity(0.17),.white.opacity(0.055),.clear]),
                                                       startPoint:.zero,endPoint:CGPoint(x:0,y:size.height)))
-                    g.stroke(path,with:.color(.white),style:StrokeStyle(lineWidth:compact ? 1.5 : 2.6,lineCap:.round,lineJoin:.round))
+                    g.stroke(path,with:.color(.white),style:StrokeStyle(lineWidth:compact ? 1.5 : 2,lineCap:.round,lineJoin:.round))
                     let radius: CGFloat = compact || values.count > 14 ? 1.8 : 2.8
                     for p in run where run.count <= 32 {
                         g.fill(Path(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:2*radius,height:2*radius)),with:.color(.white))
@@ -867,7 +866,7 @@ struct Dashboard: View {
                     if item != companions.last { Divider().padding(.leading,typeSize.isAccessibilitySize ? 0 : 42) }
                 }
             }.padding(.vertical,6).padding(.horizontal,16)
-                .shore()
+                .shore(chartMetric.color)
         }
         .animation(still ? nil : .smooth(duration:0.25),value:chartMetric)
         .onAppear {
@@ -1051,7 +1050,7 @@ struct Dashboard: View {
                 .buttonStyle(.plain).foregroundStyle(coral).disabled(radio.history.isEmpty || radio.busy || radio.archiveError != nil)
             }.padding(.top,12)
             }.tint(OrbitPalette.pearl).frame(minHeight:44)
-        }.padding(18).shore()
+        }.padding(18).shore(OrbitPalette.pearl)
     }
 }
 
@@ -1116,7 +1115,6 @@ private enum Metric: String, CaseIterable {
 }
 
 private struct MetricHeadline: View {
-    @ScaledMetric(relativeTo:.largeTitle) private var readingSize: CGFloat = 56
     let metric: Metric
     let number: Int?
     let miles: Bool
@@ -1125,11 +1123,11 @@ private struct MetricHeadline: View {
         let formatted = number.map { metric.format($0,miles:miles) } ?? "—"
         let parts = formatted.split(separator:" ",maxSplits:1)
         let unit = metric == .steps ? "steps" : parts.count == 2 ? String(parts[1]) : nil
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:1)) : AnyLayout(HStackLayout(alignment:.firstTextBaseline,spacing:6))
+        let layout = AnyLayout(VStackLayout(alignment:.leading,spacing:1))
         layout {
             Text(metric.nightly ? formatted : String(parts.first ?? "—"))
-                .font(.system(size:readingSize,weight:.regular,design:.serif)).tracking(-1.5).contentTransition(.numericText())
-                .foregroundStyle(OrbitPalette.ivory)
+                .font(.reading).monospacedDigit().contentTransition(.numericText())
+                .dynamicTypeSize(max(typeSize,.accessibility2)).foregroundStyle(OrbitPalette.ivory)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.72)
             if !metric.nightly, let unit, number != nil {
                 Text(unit).font(.chartLabel).foregroundStyle(.secondary)
@@ -1150,9 +1148,9 @@ private struct NightBreakdown: View {
                 let width = max(0,proxy.size.width-gap)
                 HStack(spacing:gap) {
                     Capsule().fill(OrbitPalette.pearl.gradient).frame(width:width*CGFloat(light)/CGFloat(max(1,light+deep)))
-                    Capsule().fill(Color(red:0.43,green:0.72,blue:0.75)).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
+                    Capsule().fill(OrbitPalette.pearl.opacity(0.42)).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
                 }
-            }.frame(height:15).accessibilityHidden(true)
+            }.frame(height:9).accessibilityHidden(true)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(spacing:18))
             layout {
                 if selected != .light { stage("Light sleep",light,OrbitPalette.pearl) }
@@ -1302,7 +1300,7 @@ private struct Trends: View {
                                     Text(Metric.sleep.format(metric == .sleep ? sleepGoal : stages.light+stages.deep,miles:false))
                                         .fontWeight(.semibold)
                                 }.font(.subheadline).monospacedDigit()
-                            }.padding(18).shore()
+                            }.padding(18).shore(OrbitPalette.pearl)
                         }
                     } else {
                         FlowGraph(values:graph.values,days:graph.dates,tint:metric.color,
@@ -1311,7 +1309,7 @@ private struct Trends: View {
                             .frame(height:184).padding(.horizontal,-18)
                             .id(metric.rawValue + String(days))
                         if data.count > 1 {
-                            summary(data).padding(.horizontal,18).padding(.vertical,15).shore()
+                            summary(data).padding(.horizontal,18).padding(.vertical,15).shore(metric.color)
                         }
                     }
                 }

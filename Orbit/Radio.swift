@@ -189,9 +189,6 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
             archiveError = "Couldn’t read saved history. Recording is paused until you retry."
         }
         summarize()
-        #if os(iOS) && !targetEnvironment(simulator)
-        if writable { SwanSummary.publish(chartHistory) }
-        #endif
     }
 
     private func summarize() {
@@ -214,9 +211,6 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         guard writable else { return false }
         do {
             try archive?.save(rows,offset:ringOffset)
-            #if os(iOS) && !targetEnvironment(simulator)
-            SwanSummary.publish(rows.isEmpty ? [] : chartHistory)
-            #endif
             archiveError = nil
             return true
         } catch {

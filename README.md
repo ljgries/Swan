@@ -31,10 +31,8 @@ I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen
 ## Try it
 
 1. Open `Orbit.xcodeproj` in Xcode. Choose the Orbit scheme and an iPhone simulator, then press **⌘R**. The simulator uses fictional readings and requires no ring.
-2. For a real iPhone running iOS 17 or later, select your team for both targets under **Signing & Capabilities**. Replace `com.example.OrbitRing` with your own unique bundle ID in the project settings for both targets, keeping the widget’s `.widget` suffix. Make the same substitution in `Orbit/Background.plist`, `Widget/Info.plist` and `Widget/Shared.entitlements` so both targets share the same keychain group. Choose your iPhone and run the app.
+2. For a real iPhone running iOS 17 or later, select your team and a unique bundle identifier under **Signing & Capabilities**. Choose your iPhone and run the app.
 3. Close JRING, disconnect other Bluetooth clients, and allow Bluetooth access in Swan. Wake the ring on its charger if necessary, then open **Ring → Scan for rings**.
-
-To add the small or medium widget, long-press the Home Screen and choose **Edit → Add Widget → Swan**. The body marks the hour and the beak marks the minute. The chart follows recent pulse readings. Swan shares the widget summary through the device keychain. iOS controls when the widget refreshes.
 
 For macOS, run `bash Tools/preview-mac.sh` for a demo or `bash Tools/package-mac.sh` to build the Bluetooth app. Use one Bluetooth client at a time.
 

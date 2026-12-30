@@ -97,15 +97,14 @@ struct GlassSelector<Option:Hashable>: View {
                         .contentShape(Rectangle())
                         .background {
                             if selected {
-                                Capsule().fill(.white.opacity(0.15))
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.28),lineWidth:0.75))
+                                Waterline().stroke(accent,style:StrokeStyle(lineWidth:2,lineCap:.round))
+                                    .frame(width:38,height:7).offset(y:19)
                                     .matchedGeometryEffect(id:"active",in:lens)
                             }
                         }
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.padding(4)
-            .modifier(OrbitGlass(shape:Capsule(),accent:accent,interactive:true))
+        }.padding(.bottom,4)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .animation(still ? nil : .spring(duration:0.38,bounce:0.14),value:selection)
             .sensoryFeedback(.selection,trigger:selection)
@@ -127,15 +126,11 @@ struct SwanTime {
 }
 
 struct LakeSwan: View {
-    // WidgetKit supplies the date for each snapshot. The app animates live.
-    var snapshot: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.scenePhase) private var phase
     var body: some View {
         Group {
-            if let snapshot {
-                bird(at:snapshot)
-            } else if still {
+            if still {
                 TimelineView(.everyMinute) { tick in bird(at:tick.date) }
             } else {
                 TimelineView(.animation(minimumInterval:1/18,paused:phase != .active)) { tick in
@@ -152,21 +147,11 @@ struct LakeSwan: View {
     private func bird(at date:Date) -> some View {
         let time = SwanTime(date)
         return Canvas { g,size in
-                let t = still || snapshot != nil ? 0 : date.timeIntervalSinceReferenceDate
+                let t = still ? 0 : date.timeIntervalSinceReferenceDate
                 let k = (min(size.width,size.height) - 2*rippleMargin)/174
                 g.translateBy(x:size.width/2,y:size.height/2)
                 g.scaleBy(x:k,y:k)
                 g.translateBy(x:1.4*sin(t*0.48),y:1.7*cos(t*0.56))
-                for i in 0..<60 where snapshot == nil || i % 5 == 0 {
-                    var tick = g
-                    tick.rotate(by:.degrees(Double(i)*6))
-                    let hour = i % 5 == 0
-                    let length:CGFloat = hour ? (i % 15 == 0 ? 9 : 6) : 2
-                    var path = Path()
-                    path.move(to:CGPoint(x:0,y:-96))
-                    path.addLine(to:CGPoint(x:0,y:-96+length))
-                    tick.stroke(path,with:.color(.white.opacity(hour ? 0.89 : 0.36)),style:StrokeStyle(lineWidth:hour ? 2.2 : 1.1,lineCap:.round))
-                }
                 let bearing = time.minute * .pi / 180
                 let tip = CGPoint(x:75*sin(bearing),y:-75*cos(bearing))
                 for i in 0..<4 {
@@ -195,7 +180,7 @@ struct LakeSwan: View {
                     arc.move(to:CGPoint(x:-halfWidth,y:distance-3))
                     arc.addQuadCurve(to:CGPoint(x:halfWidth,y:distance-3),control:CGPoint(x:0,y:distance+3))
                     layer.stroke(arc,with:.linearGradient(Gradient(colors:[.clear,.white,.clear]),
-                        startPoint:CGPoint(x:-halfWidth,y:distance),endPoint:CGPoint(x:halfWidth,y:distance)),lineWidth:snapshot == nil ? 2 : 3.8)
+                        startPoint:CGPoint(x:-halfWidth,y:distance),endPoint:CGPoint(x:halfWidth,y:distance)),lineWidth:2)
                 }
                 // When the hands meet, lift both arcs over the silhouette.
                 let alignment = max(0,cos((time.minute-time.hour) * .pi/180))
@@ -318,9 +303,26 @@ struct Waterline:Shape {
     }
 }
 
+private struct Shore: InsettableShape {
+    var insetAmount: CGFloat = 0
+    func inset(by amount:CGFloat) -> Shore { Shore(insetAmount:insetAmount+amount) }
+    func path(in rect:CGRect)->Path {
+        let r = rect.insetBy(dx:insetAmount,dy:insetAmount)
+        let w = r.width, h = r.height
+        var p = Path()
+        p.move(to:CGPoint(x:0,y:16))
+        p.addCurve(to:CGPoint(x:w,y:12),control1:CGPoint(x:0.44*w,y:-19),control2:CGPoint(x:0.63*w,y:47))
+        p.addLine(to:CGPoint(x:w,y:h-15))
+        p.addCurve(to:CGPoint(x:0,y:h-12),control1:CGPoint(x:0.67*w,y:h+21),control2:CGPoint(x:0.26*w,y:h-39))
+        p.closeSubpath()
+        return p.offsetBy(dx:r.minX,dy:r.minY)
+    }
+}
+
 extension View {
-    func shore()->some View {
-        padding(.vertical,10)
-            .overlay(alignment:.top) { Divider() }
+    func shore(_ accent:Color)->some View {
+        padding(.horizontal,26).padding(.vertical,20)
+            .modifier(OrbitGlass(shape:Shore(),accent:accent))
+            .padding(.horizontal,-44)
     }
 }
