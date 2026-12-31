@@ -9,7 +9,7 @@ These observations come from one SMART_RING reporting firmware `003A002AV138`, u
 | `10` | Quarter-hour blocks with 15 step counts | Compares completed minutes with the running step count. |
 | `11` | Sleep slots often repeat the same code for the whole block | Groups by the morning of the night. Reports missing intervals separately. Codes 40 and 99 are tentative stage labels. |
 | `13` | Shares its timestamp with a live activity packet | Pairs matching replies from one poll. The estimated active time uses bytes 13–16. |
-| `14` | A pulse result at byte 5 | Uses valid readings. The weekly chart uses the latest reading for each day. |
+| `14` | A pulse result at byte 5 | Uses valid readings. Completed days use the mean of valid readings. Today uses the latest. |
 | `16` | F0 header, AA groups and A0 blocks with twelve stored values | Checks group order, counts and two-minute block spacing. The first block can start after the midnight header. Individual slot timing is unknown. |
 | `24` | Oxygen at byte 4, pulse at byte 1. Zero oxygen marks progress. | Retains up to 96 progress packets with a completed check. Community labels for 5, 6 and 8 remain unverified. Bytes 2, 3 and 7 are unresolved. |
 | `28` | Observed after both a completed result and an attempt without a result | Never counts as an oxygen reading. |
@@ -21,6 +21,8 @@ These observations come from one SMART_RING reporting firmware `003A002AV138`, u
 Among whole-minute intervals from 1 to 60 and their whole-minute phases, only the quarter-hour schedule matched all 17 reconciled checkpoints over two ring dates. Four changes were observed. This assumes complete minute histories and no fixed publication lag. Allowing two seconds of timing uncertainty gave the same fit.
 
 The best explanation for offset 13 is 60 seconds per minute containing steps, through the previous completed quarter hour on the ring clock. Offset 9 fits a threshold of either 50 or 51 steps per minute. A controlled observation at exactly 50 could separate those hypotheses. Offset 5 is still unknown.
+
+The Movement goal counts distinct local minutes with steps in corrected minute blocks. It also accepts matching V138 summaries when the ring and phone agree on the date and are within 90 seconds. The larger count wins to avoid adding the same minutes twice. Ring controls show the original ring-day estimate, which can differ from the local goal when the clocks disagree.
 
 ## Oxygen and pulse
 

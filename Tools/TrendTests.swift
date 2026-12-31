@@ -25,6 +25,27 @@ import Foundation
             precondition(DailySeries.stepsToday(imported,now:now).values == [31,91])
             precondition(DailySeries.stepsToday(imported+data,now:now).values == [42,91])
             precondition(chart(imported+data,7).values.last! == 91)
+            let pulseRows = [Reading(date:day(-1),pulse:61),Reading(date:day(-1).addingTimeInterval(45),pulse:80),
+                             Reading(date:day(-1).addingTimeInterval(60),pulse:0),
+                             Reading(date:day(-1).addingTimeInterval(90),pulse:90,raw:[90,90]),
+                             Reading(date:today,pulse:62),Reading(date:now,pulse:75),
+                             Reading(date:now.addingTimeInterval(60),pulse:100)]
+            for length in [7,30] {
+                let pulse = DailySeries(pulseRows.reversed(),count:length,ending:now,nightly:false,steps:false,
+                                        pulse:true,now:now,value:{ $0.pulse })
+                precondition(pulse.values.suffix(3).elementsEqual([nil,71,75]))
+                let past = DailySeries(pulseRows,count:length,ending:today.addingTimeInterval(-1),nightly:false,
+                                       steps:false,pulse:true,now:now,value:{ $0.pulse })
+                precondition(past.values.last! == 71)
+            }
+            let block = Reading(date:today.addingTimeInterval(-60),bucketSteps:26,
+                                ringFrame:Data([16,0,0,0,0,7,12,0,7]+Array(repeating:0,count:11)))
+            let activity = [block,block,Reading(date:now,activeMinutes:2),Reading(date:today,activeMinutes:60,starter:true)]
+            let trend = DailySeries.activity(activity,count:7,end:now)
+            precondition(trend.values.suffix(3).elementsEqual([nil,1,2]))
+            precondition(DailySeries.activity(activity,count:1,end:now,intraday:true).values == [1,2,2])
+            precondition(DailySeries.activity([block],count:1,end:today).values == [1])
+            precondition(DailySeries.activity([Reading(date:now,activeMinutes:0)],count:1,end:now).values == [0])
             let sleep = [Reading(date:day(-6).addingTimeInterval(-3600),lightMinutes:30,deepMinutes:10),
                          Reading(date:day(-6),lightMinutes:6,deepMinutes:8),
                          Reading(date:now,lightMinutes:24,deepMinutes:31)]

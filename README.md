@@ -48,6 +48,10 @@ For macOS, run `bash Tools/preview-mac.sh` for a demo or `bash Tools/package-mac
 
 Slide across the chart to select a day, then tap the main reading to open Trends. Choose Movement, Pulse, or Sleep to switch metrics. Sleep groups readings by night, so a Sunday bedtime and Monday wake-up stay together.
 
+**Movement → Active time** shows progress toward a daily goal. Each local minute with recorded steps counts once, regardless of pace. Set a target in **Ring → Goals**. The default is 30 minutes. Tap the row to see today’s progress or the number of days you reached your goal over 7 or 30 days. A dash means Swan lacks minute-level data or a usable summary for that day.
+
+**Pulse** shows the latest reading today. Earlier dates show the arithmetic mean of the day’s recorded pulse readings, rounded to the nearest bpm. Each reading counts once. The raw CSV still contains individual readings.
+
 The swan shows your current local time, even when you’re looking at an earlier day. The white arc ahead of its breast marks the hour. The smaller arc at its beak marks the minute. When the two line up, the arcs move apart so you can still see both.
 
 Movement, Pulse, and Sleep share a white chart line over the same lake reflections. Metal renders the water. Reduce Motion pauses the water, and Reduce Transparency removes it. Controls use Liquid Glass on iOS 26 and later.

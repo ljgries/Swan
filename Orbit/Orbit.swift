@@ -479,6 +479,7 @@ struct Dashboard: View {
     #endif
     @Environment(\.scenePhase) private var phase
     @AppStorage("goal") private var goal = 8000
+    @AppStorage("activityGoal") private var activityGoal = 30
     @AppStorage("sleepGoal") private var sleepGoal = 480
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -776,6 +777,10 @@ struct Dashboard: View {
             if radio.history.contains(where: { $0.reportedHRV != nil || $0.stress != nil || $0.fatigue != nil }) {
                 estimates
             }
+        } else if chartMetric == .steps && radio.ready {
+            Button { radio.refreshSleep() } label: {
+                Label("Sync active minutes",systemImage:"arrow.clockwise").frame(minHeight:44)
+            }.buttonStyle(.plain).font(.chartLabel).disabled(radio.busy || !radio.canRecord)
         } else if chartMetric == .sleep && radio.ready {
             sleepActions
         }
@@ -813,7 +818,7 @@ struct Dashboard: View {
                         Text(goalCaption(n,target:target)).font(.chartLabel).foregroundStyle(.primary.opacity(0.82))
                     }
                 } else if chartMetric == .pulse, let pulseStamp {
-                    Text(pulseStamp.formatted(date:.omitted,time:.shortened)).font(.chartLabel).foregroundStyle(.secondary)
+                    Text(Calendar.current.isDateInToday(day) ? "Latest · " + pulseStamp.formatted(date:.omitted,time:.shortened) : "Daily average").font(.chartLabel).foregroundStyle(.secondary)
                 }
             }
     }
@@ -872,7 +877,7 @@ struct Dashboard: View {
                 ForEach(companions,id:\.self) { item in
                     let value = item.series(radio.chartHistory,count:7,end:end,through:through).values[focus]
                     Button { openTrends(item,day:dates[focus],end:end) } label: {
-                        ReadingRow(title:item.rawValue,value:value.map { item.format($0,miles:miles) } ?? "—",
+                        ReadingRow(title:item.rawValue,value:value.map { item == .activity ? "\($0) / \(activityGoal) min" : item.format($0,miles:miles) } ?? "—",
                                    symbol:symbol(item),accent:chartMetric.color)
                     }.buttonStyle(.plain)
                     if item != companions.last { Divider().padding(.leading,typeSize.isAccessibilitySize ? 0 : 42) }
@@ -898,7 +903,7 @@ struct Dashboard: View {
         switch chartMetric {
         case .sleep: return [.light,.deep]
         case .pulse: return [.oxygen]
-        default: return [.distance,.energy]
+        default: return [.activity,.distance,.energy]
         }
     }
 
@@ -908,6 +913,7 @@ struct Dashboard: View {
         case .distance: return "point.topleft.down.to.point.bottomright.curvepath"
         case .pulse: return "heart"
         case .oxygen: return "drop"
+        case .activity: return "figure.walk.motion"
         case .steps: return "figure.walk"
         case .light: return "cloud.moon"
         case .deep: return "moon.zzz"
@@ -973,7 +979,7 @@ struct Dashboard: View {
                 .font(.chartLabel)
             Divider()
             if let minutes = radio.latestMovementMinutes {
-                LabeledContent("Estimated active time",value:"\(minutes) min")
+                LabeledContent("Ring-day active time",value:"\(minutes) min")
                     .font(.chartLabel).monospacedDigit()
                 Text("Minutes with steps since midnight on the ring’s clock. The estimate updates about every 15 minutes.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -1018,6 +1024,12 @@ struct Dashboard: View {
             Stepper(value: $goal, in: 500...50000, step: 500) {
                 goalLabel("Daily step goal", goal.formatted())
             }
+            Divider()
+            Stepper(value: $activityGoal, in: 5...720, step: 5) {
+                goalLabel("Daily active time", "\(activityGoal) min")
+            }
+            Text("Each minute with recorded steps counts toward active time.")
+                .font(.footnote).foregroundStyle(.secondary)
         }.padding(.horizontal,8).padding(.top,10)
         VStack(alignment:.leading,spacing:14) {
             Text("Tracking").font(.sectionTitle)
@@ -1100,16 +1112,17 @@ private struct CSVFile: FileDocument {
 
 private enum Metric: String, CaseIterable {
     case hrv = "HRV estimate", stress = "Stress index", fatigue = "Fatigue index"
-    case steps = "Steps", distance = "Distance", energy = "Energy", pulse = "Heart rate"
+    case steps = "Steps", activity = "Active time", distance = "Distance", energy = "Energy", pulse = "Heart rate"
     case oxygen = "Blood oxygen", sleep = "Sleep", light = "Light sleep", deep = "Deep sleep", battery = "Battery"
 
     var color: Color { OrbitPalette.pearl }
 
     var nightly: Bool { self == .sleep || self == .deep || self == .light }
-    var cumulative: Bool { self == .steps || self == .distance || self == .energy }
+    var cumulative: Bool { self == .steps || self == .activity || self == .distance || self == .energy }
 
     func series(_ rows:[Reading], count:Int, end:Date, through:Date? = nil) -> DailySeries {
-        DailySeries(rows,count:count,ending:end,nightly:nightly,steps:self == .steps,through:through,value:value)
+        if self == .activity { return DailySeries.activity(rows,count:count,end:end,through:through) }
+        return DailySeries(rows,count:count,ending:end,nightly:nightly,steps:self == .steps,through:through,pulse:self == .pulse,value:value)
     }
 
     func value(_ row: Reading) -> Int? {
@@ -1117,6 +1130,7 @@ private enum Metric: String, CaseIterable {
         case .hrv: row.reportedHRV
         case .stress: row.stress
         case .fatigue: row.fatigue
+        case .activity: row.activeMinutes
         case .steps: row.steps
         case .distance: row.distance
         case .energy: row.calories
@@ -1133,6 +1147,7 @@ private enum Metric: String, CaseIterable {
         switch self {
         case .hrv: return value.formatted()
         case .stress, .fatigue: return value.formatted()
+        case .activity: return "\(value.formatted()) min"
         case .steps: return value.formatted()
         case .energy: return "\(value.formatted()) kcal"
         case .pulse: return "\(value) bpm"
@@ -1265,8 +1280,15 @@ private struct Trends: View {
     @Binding var selection: Date?
     @Environment(\.accessibilityReduceMotion) private var still
 
+    @AppStorage("activityGoal") private var activityGoal = 30
     @AppStorage("sleepGoal") private var sleepGoal = 480
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private func goalText(_ minutes:Int,day:Date) -> String {
+        if minutes >= activityGoal { return "Goal met · \(activityGoal) min" }
+        if Calendar.current.isDateInToday(day) { return "\(activityGoal-minutes) min left · \(activityGoal) min goal" }
+        return "\(activityGoal-minutes) min below goal"
+    }
 
     private var singleNight: Bool { metric.nightly && days == 1 }
     private var availableNights: [Date] {
@@ -1286,6 +1308,7 @@ private struct Trends: View {
             let through = anchor.map { Calendar.current.startOfDay(for:$0) }
             return metric.series(history,count:days,end:anchor ?? now,through:through)
         }
+        if metric == .activity { return DailySeries.activity(history,count:1,end:now,intraday:true) }
         if metric == .steps { return DailySeries.stepsToday(history,now:now) }
         let start = Calendar.current.startOfDay(for:now)
         var readings = [Date:Int]()
@@ -1345,7 +1368,14 @@ private struct Trends: View {
                         }
                         MetricHeadline(metric:metric,number:number,miles:miles)
                         if !singleNight {
-                            Text(coverage(count:data.count)).font(.chartLabel).foregroundStyle(.primary.opacity(0.82))
+                            if metric == .activity, let number {
+                                Text(goalText(number,day:current))
+                                    .font(.chartLabel)
+                            } else if metric == .pulse && daily {
+                                Text(Calendar.current.isDateInToday(current) ? "Latest reading" : "Daily average").font(.chartLabel)
+                            } else {
+                                Text(coverage(count:data.count)).font(.chartLabel).foregroundStyle(.primary.opacity(0.82))
+                            }
                         }
                     }
                     if metric.nightly && days == 1 {
@@ -1441,6 +1471,8 @@ private struct Trends: View {
             }} ?? ""
             return "Swan reads byte \(index) of the oxygen response (0x24, counting from zero). The name comes from a community decoder. The formula and units are unverified." + range
         }
+        if metric == .activity { return "Each local minute with steps counts once. When the ring clock matches your phone, Swan also checks the ring’s 15-minute summary. Sync gaps may lower the total." }
+        if metric == .pulse && daily { return "Past days show the average of the day’s recorded pulse readings, rounded to the nearest bpm. Today shows the latest reading. Stored sample blocks are excluded." }
         if metric == .energy || metric == .distance {
             return "The ring estimates this from activity. Swan carries the last total forward if the counters reset together before local midnight. Missing syncs can leave gaps." + (metric == .energy ? " This is an activity estimate, not total daily energy use." : "")
         }
@@ -1470,10 +1502,11 @@ private struct Trends: View {
                     }
                 }
             }
-            if days > 1 && metric == .steps {
+            if days > 1 && (metric == .steps || metric == .activity) {
+                let target = metric == .activity ? activityGoal : goal
                 let measured = metric.series(history.filter { $0.starter != true },count:days,end:anchor ?? Date()).values.compactMap { $0 }
                 if !measured.isEmpty {
-                    Text("Goal met on \(measured.filter { $0 >= goal }.count) of \(measured.count) recorded days")
+                    Text("Goal met on \(measured.filter { $0 >= target }.count) of \(measured.count) recorded days")
                         .font(.chartLabel).foregroundStyle(.white.opacity(0.93))
                 }
             }

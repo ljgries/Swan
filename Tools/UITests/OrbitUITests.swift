@@ -1,5 +1,20 @@
 import XCTest
 final class OrbitUITests: XCTestCase {
+    @MainActor func testActiveTimeAndHistoricalPulse() {
+        continueAfterFailure = false
+        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        app.launch()
+        let active = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'Active time'")).firstMatch
+        XCTAssertTrue(active.waitForExistence(timeout:6))
+        active.tap()
+        XCTAssertTrue(app.buttons["7 days"].waitForExistence(timeout:4))
+        app.buttons["7 days"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format:"label BEGINSWITH 'Goal met on'")).firstMatch.waitForExistence(timeout:4))
+        app.tabBars.buttons["Overview"].tap()
+        app.buttons["Pulse"].tap()
+        app.otherElements["Heart rate"].coordinate(withNormalizedOffset:CGVector(dx:0.24,dy:0.4)).tap()
+        XCTAssertTrue(app.staticTexts["Daily average"].waitForExistence(timeout:4))
+    }
     @MainActor func testSmoke() {
         continueAfterFailure = false
         let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")

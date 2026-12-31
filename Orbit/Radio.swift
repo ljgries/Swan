@@ -162,7 +162,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
             }
             history.append(Reading(date:stamp,steps:n,distance:n*76/100,calories:n/25,pulse:bpm,
                                    oxygen:[98,97,99,96,98,97,98][offset%7],battery:86,
-                                   reportedHRV:75+offset%9,stress:38+offset%21,fatigue:6))
+                                   reportedHRV:75+offset%9,stress:38+offset%21,fatigue:6,activeMinutes:[36,52,24,57,48,26,62][offset%7]))
         }
         status = "Simulator • Sample data"
         summarize()
@@ -567,7 +567,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         // Firmware returns calendar days. Stage both replies and merge them once.
         importSpan = 2
         remaining = 1
-        start(.sleep,.daily(1),"Checking yesterday’s sleep blocks…",seconds:5)
+        start(.sleep,.daily(1),"Syncing yesterday’s activity and sleep…",seconds:5)
     }
     func importRawHistory() {
         guard writable, ready, !busy else { return }
@@ -628,7 +628,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     private func finishImport() {
         if importSpan > 0 && remaining > 0 {
             remaining -= 1
-            status = importSpan == 2 ? "Checking today’s sleep blocks…" : "Importing day \(7-remaining) of 7…"
+            status = importSpan == 2 ? "Syncing today’s activity and sleep…" : "Importing day \(7-remaining) of 7…"
             send(.daily(UInt8(remaining)))
             deadline(5)
             return
@@ -638,6 +638,8 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         let message: String
         if job == .raw && transfer.groupCount > 0 && !transfer.complete {
             message = "Saved available blocks. Verified \(transfer.completedGroups) of \(transfer.groupCount) groups."
+        } else if job == .sleep && !hasSleep && pending.contains(where: { $0.bucketSteps != nil }) {
+            message = "Activity synced · No recognized sleep stages"
         } else if job == .sleep && !hasSleep {
             message = pending.contains { $0.isSleepBlock } ? "Sleep blocks received without recognized stages" : "No sleep blocks returned"
         } else {
@@ -678,7 +680,14 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
                   live.dropFirst().prefix(4) == data.dropFirst().prefix(4),
                   (0...5).contains(Date().timeIntervalSince(history[index].date)) else { return }
             activityPollID = nil
-            history[index].activitySummary = data
+            var updated = history[index]
+            updated.activitySummary = data
+            if firmware == "003A002AV138", let clock = Packet.activityDate(live),
+               Calendar.current.isDate(clock,inSameDayAs:updated.date),
+               abs(clock.timeIntervalSince(updated.date)) <= 90 {
+                updated.activeMinutes = Packet.movementMinutes(activity:live,summary:data)
+            }
+            history[index] = updated
             save()
             return
         }

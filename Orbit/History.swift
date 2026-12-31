@@ -27,6 +27,8 @@ struct Reading: Codable, Identifiable {
     var ringFrame: Data?
     // Companion to the same activity poll. Never a separate chart observation.
     var activitySummary: Data?
+    // Only apply a ring-day counter to the local goal when the clocks agree.
+    var activeMinutes: Int?
     var oxygenProgress: [OxygenProgressFrame]?
     var isSleepBlock: Bool { sleepMinutes != nil || ringFrame?.first == 0x11 }
     var originalRingDate: Date?
@@ -372,6 +374,44 @@ struct DailySeries {
     let dates: [Date]
     let values: [Int?]
 
+    // Count occupied local minutes once, even across overlapping syncs. The
+    // chart uses the larger of the imported count and an aligned summary.
+    static func activity(_ rows:[Reading], count:Int, end:Date, through:Date? = nil, intraday:Bool = false) -> DailySeries {
+        let cal = Calendar.current
+        let last = cal.startOfDay(for:through ?? end)
+        let days = (0..<count).compactMap { cal.date(byAdding:.day,value:$0-count+1,to:last) }
+        let lower = days.first ?? last
+        var minutes = Set<Date>()
+        var counters = [Date:Int]()
+        for row in rows where row.starter != true && row.date <= end && row.date >= lower.addingTimeInterval(-900) {
+            if let n = row.activeMinutes, row.date >= lower {
+                let key = intraday ? row.date : cal.startOfDay(for:row.date)
+                counters[key] = max(n,counters[key] ?? 0)
+            }
+            guard let data=row.ringFrame, data.count==20, data.first==0x10 else { continue }
+            for (i,n) in data.dropFirst(5).enumerated() where n>0 {
+                let stamp = row.date.addingTimeInterval(Double(i)*60)
+                guard stamp>=lower, stamp<=end, let minute=cal.dateInterval(of:.minute,for:stamp)?.start else { continue }
+                minutes.insert(minute)
+            }
+        }
+        if intraday {
+            var total=0, high=0
+            let x=minutes.union(counters.keys).sorted()
+            return DailySeries(dates:x,values:x.map { t in
+                if minutes.contains(t) { total += 1 }
+                high = max(high,counters[t] ?? 0)
+                return max(high,total)
+            })
+        }
+        var sums=[Date:Int]()
+        for t in minutes { sums[cal.startOfDay(for:t),default:0] += 1 }
+        return DailySeries(dates:days,values:days.map { day in
+            guard sums[day] != nil || counters[day] != nil else { return nil }
+            return max(counters[day] ?? 0,sums[day] ?? 0)
+        })
+    }
+
     // Match the daily total at each timestamp, including imports that lack live counters.
     static func stepsToday(_ rows:[Reading], now:Date) -> DailySeries {
         let start = Calendar.current.startOfDay(for:now)
@@ -395,7 +435,7 @@ struct DailySeries {
     }
 
     init(_ rows: [Reading], count: Int, ending end: Date,
-         nightly: Bool, steps: Bool, through:Date? = nil, value: (Reading) -> Int?) {
+         nightly: Bool, steps: Bool, through:Date? = nil, pulse:Bool = false, now:Date = Date(), value: (Reading) -> Int?) {
         let calendar = Calendar.current
         let last = through ?? (nightly ? SleepNight.latest(rows,now:end) : calendar.startOfDay(for:end))
         let days = (0..<count).compactMap { calendar.date(byAdding:.day, value:$0-count+1, to:last) }
@@ -403,6 +443,8 @@ struct DailySeries {
         var totals = [Date:Int]()
         var blocks = [Date:Int]()
         var latest = [Date:Date]()
+        var samples = [Date:Int]()
+        let today = calendar.startOfDay(for:now)
         let lower = days.first ?? last
         let earliest = calendar.date(byAdding:.day,value:nightly ? -1 : 0,to:lower) ?? lower
         for row in rows where row.date >= earliest && row.date <= end {
@@ -410,6 +452,14 @@ struct DailySeries {
             guard day >= lower, day <= last else { continue }
             if steps, let n = row.bucketSteps { blocks[day,default:0] += n }
             guard let n = value(row) else { continue }
+            if pulse {
+                guard (1...254).contains(n), row.date <= now, row.raw == nil else { continue }
+                if day < today {
+                    totals[day,default:0] += n
+                    samples[day,default:0] += 1
+                    continue
+                }
+            }
             if nightly { totals[day,default:0] += n }
             else if row.date >= (latest[day] ?? .distantPast) {
                 latest[day] = row.date
@@ -417,6 +467,9 @@ struct DailySeries {
             }
         }
         for (day,n) in blocks { totals[day] = max(totals[day] ?? 0,n) }
+        for (day,n) in samples {
+            totals[day] = Int((Double(totals[day] ?? 0)/Double(n)).rounded())
+        }
         values = days.map { totals[$0] }
     }
 }
