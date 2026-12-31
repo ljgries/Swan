@@ -6,11 +6,11 @@ import Foundation
         let today = cal.startOfDay(for: Date())
         let yesterday = cal.date(byAdding:.day,value:-1,to:today)!
         let empty = [Reading]().withStarterWeek(endingBefore:today)
-        precondition(empty.count == 14 && empty.allSatisfy { $0.date < today })
+        precondition(empty.count == 7 && empty.allSatisfy { $0.sleepMinutes == nil } && empty.allSatisfy { $0.date < today })
         precondition(Set(empty.map { cal.startOfDay(for:$0.date) }).count == 7)
         let partial = [Reading(date:today,lightMinutes:15,deepMinutes:0)].withStarterWeek(endingBefore:today)
         let mixed = Week(partial,now:today)
-        precondition(mixed.minutes.count == 7 && mixed.shortfall(goal:480) == nil)
+        precondition(mixed.minutes.count == 1 && mixed.shortfall(goal:480) == nil)
         precondition(partial.filter { $0.starter != true }.count == 1)
         let real = [Reading(date:yesterday, pulse:82, bucketSteps:210),
                     Reading(date:yesterday,lightMinutes:279,deepMinutes:45),

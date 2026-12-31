@@ -15,3 +15,11 @@ xcuserdata/
 *.csv
 *.log
 .env*
+
+# Local experiments and raw device data
+Swan-Private/
+__pycache__/
+*.bin
+received-ms.json
+requests.json
+window.json

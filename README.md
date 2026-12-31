@@ -28,6 +28,14 @@ Mine shows up as `SMART_RING` in Bluetooth and pairs with the JRING app. It expo
 
 I’ve seen activity totals, 15-minute step counts, heart rate, and blood oxygen readings on my ring. Swan can also group compatible sleep records by night, keeping both sides of midnight together. I’ve received sleep blocks, but their stage labels and completeness are unverified. Treat the measurements as experimental, especially the fields labeled HRV, stress, and fatigue.
 
+## What I learned from the ring
+
+I kept seeing steps go up while the activity summary stayed flat. On my ring the summary caught up every 15 minutes. I checked again just before and after a quarter hour. The step count stayed the same and the summary picked up exactly the minute of walking that was missing. Swan now shows that estimate under **Ring → Ring controls** on build `003A002AV138`.
+
+I also caught an oxygen check while my Mac was just listening. The ring sent 24 progress messages, then the result. All 12 values in the next stored pulse block matched the final pulse. Counting them as a dozen independent measurements would give that one reading too much weight.
+
+[Read the packet notes and reproduce the checks](docs/ring-protocol.md). I’m still trying to establish what starts these checks, when sleep recording resets, and whether the hardware exposes raw sensor data.
+
 ## Try it
 
 1. Open `Orbit.xcodeproj` in Xcode. Choose the Orbit scheme and an iPhone simulator, then press **⌘R**. The simulator uses fictional readings and requires no ring.
@@ -47,6 +55,8 @@ Movement, Pulse, and Sleep share a white chart line over the same lake reflectio
 ## What gets saved
 
 Swan stores readings locally per ring. **Ring → Manage readings** lets you export CSV or delete local history. Automatic tracking is on by default and requests a 30-minute heart rate schedule from compatible rings. Background sync timing depends on iOS.
+
+The charts account for counter resets and show gaps between recorded sleep blocks. CSV exports preserve the original counters, packet bytes and available clock offsets. Keep exports private. With automatic tracking enabled, Swan also retains up to 32 completed oxygen sequences it received without requesting a check. These stay in the local archive and out of charts and CSV. Deleting local readings clears those sequences too.
 
 **Starter data:** On iPhone, generated values fill gaps for the seven days before first launch. They contribute to chart averages, yield to real readings, and expire after 30 days. They stay out of goal progress, saved readings, and CSV exports.
 

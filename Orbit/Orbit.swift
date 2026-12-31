@@ -828,7 +828,7 @@ struct Dashboard: View {
         let dates = series.dates
         let values = series.values
         let chosen = values[focus]
-        let recorded = chartMetric.series(radio.history,count:7,end:end,through:through).values[focus]
+        let recorded = chartMetric.nightly ? chosen : chartMetric.series(radio.history.localCounters(),count:7,end:end,through:through).values[focus]
         let pulseStamp = radio.history.last { $0.pulse != nil && $0.date <= end && cal.isDate($0.date,inSameDayAs:dates[focus]) }?.date
         let selectedDay = Calendar.current.isDateInToday(dates[focus]) ? "Today" :
             dates[focus].formatted(.dateTime.weekday(.wide))
@@ -838,6 +838,18 @@ struct Dashboard: View {
                 item == .steps ? "Movement" : item == .pulse ? "Pulse" : "Sleep"
             }
             selectedReading(chosen,dayLabel:dayLabel,day:dates[focus],end:end,recorded:recorded,pulseStamp:pulseStamp)
+            if chartMetric == .sleep, let chosen {
+                let morning = dates[focus]
+                let blocks = radio.chartHistory.filter { $0.sleepMinutes != nil && $0.date <= end && $0.night == morning }
+                let all = radio.history.filter { $0.sleepMinutes != nil && $0.date <= end && $0.night == morning }.compactMap(\.sleepMinutes).reduce(0,+)
+                let windows = SleepNight.recordingWindows(blocks,morning:morning,now:end)
+                if !windows.isEmpty {
+                    VStack(alignment:.leading,spacing:4) {
+                        SleepRecordingNote(windows:windows)
+                        if all > chosen { Text("\(all-chosen) afternoon minutes counted separately") }
+                    }.font(.footnote).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                }
+            }
             FlowGraph(values:values,days:dates,tint:chartMetric.color,focus:$focus,format:{ chartMetric.format($0,miles:miles) },name:chartMetric.rawValue,nights:chartMetric.nightly)
                 .frame(height:184).padding(.horizontal,-18)
                 .id(chartMetric).transition(.opacity)
@@ -960,9 +972,16 @@ struct Dashboard: View {
             LabeledContent("Ring heart rate", value:radio.scheduleConfirmed.map { $0 ? "Every 30 min" : "Off" } ?? "Unconfirmed")
                 .font(.chartLabel)
             Divider()
+            if let minutes = radio.latestMovementMinutes {
+                LabeledContent("Estimated active time",value:"\(minutes) min")
+                    .font(.chartLabel).monospacedDigit()
+                Text("Minutes with steps since midnight on the ring’s clock. The estimate updates about every 15 minutes.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Divider()
+            }
             LabeledContent("Stored samples", value: radio.rawCount.formatted())
                 .font(.headline).monospacedDigit()
-            Text("Unconfirmed readings appear only in CSV exports. They do not affect trends.")
+            Text("Stored values can repeat a single pulse reading. Swan keeps them out of heart rate averages.")
                 .font(.footnote).foregroundStyle(.secondary)
             Button("Import stored samples") { radio.importRawHistory() }.disabled(!radio.canRecord).buttonStyle(ActionStyle(tint: OrbitPalette.pearl))
         }.panel().disabled(radio.busy)
@@ -1040,14 +1059,26 @@ struct Dashboard: View {
                 Text(first.date.formatted(date:.abbreviated,time:.omitted) + " – " + last.date.formatted(date:.abbreviated,time:.omitted))
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            Text("CSV exports contain personal readings. Save them somewhere private.")
+            let blocks = radio.history.filter { $0.ringFrame?.first == 0x11 }
+            let codes = blocks.flatMap { $0.ringFrame?.dropFirst(5) ?? Data() }
+            if !radio.passiveOxygen.isEmpty {
+                LabeledContent("Unrequested oxygen checks",value:radio.passiveOxygen.count.formatted())
+                Text("Swan keeps the last 32 completed checks it received without making a request. These stay out of charts and CSV exports.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            LabeledContent("Sleep packets saved",value:blocks.count.formatted())
+            if !blocks.isEmpty {
+                LabeledContent("Without recognized stages",value:blocks.filter { $0.sleepMinutes == nil }.count.formatted())
+                LabeledContent("Unidentified codes",value:codes.filter { $0 != 0 && $0 != 40 && $0 != 99 }.count.formatted())
+            }
+            Text("Older sleep totals may have no saved packets. CSV exports include personal readings and Bluetooth history. Keep them private.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.84))
             Button { document = CSVFile(text: radio.csv); exporting = true } label: {
                 Label("Export CSV", systemImage: "square.and.arrow.up")
             }.buttonStyle(ActionStyle()).disabled(radio.history.isEmpty)
             Button("Delete local readings", role: .destructive) { erase = true }
                 .font(.chartLabel).frame(maxWidth: .infinity, minHeight: 44)
-                .buttonStyle(.plain).foregroundStyle(coral).disabled(radio.history.isEmpty || radio.busy || radio.archiveError != nil)
+                .buttonStyle(.plain).foregroundStyle(coral).disabled((radio.history.isEmpty && radio.passiveOxygen.isEmpty) || radio.busy || radio.archiveError != nil)
             }.padding(.top,12)
             }.tint(OrbitPalette.pearl).frame(minHeight:44)
         }.padding(18).shore(OrbitPalette.pearl)
@@ -1100,7 +1131,7 @@ private enum Metric: String, CaseIterable {
 
     func format(_ value: Int, miles: Bool) -> String {
         switch self {
-        case .hrv: return "\(value) ms"
+        case .hrv: return value.formatted()
         case .stress, .fatigue: return value.formatted()
         case .steps: return value.formatted()
         case .energy: return "\(value.formatted()) kcal"
@@ -1133,6 +1164,34 @@ private struct MetricHeadline: View {
                 Text(unit).font(.chartLabel).foregroundStyle(.secondary)
             }
         }.multilineTextAlignment(.leading).accessibilityElement(children:.combine)
+    }
+}
+
+private struct SleepRecordingNote: View {
+    let windows: [SleepNight.RecordingWindow]
+    var body: some View {
+        ForEach(windows, id:\.span.start) { window in
+            VStack(alignment:.leading,spacing:4) {
+                Text("Ring blocks · \(window.span.start.formatted(date:.omitted,time:.shortened)) – \(window.span.end.formatted(date:.omitted,time:.shortened))")
+                SleepGapNote(gaps:window.gaps)
+            }.font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct SleepGapNote: View {
+    let gaps: [DateInterval]
+    var body: some View {
+        if let gap = gaps.first {
+            Group {
+                if gaps.count == 1 {
+                    Text("No sleep data · \(gap.start.formatted(date:.omitted,time:.shortened)) – \(gap.end.formatted(date:.omitted,time:.shortened))")
+                } else {
+                    let minutes = Int((gaps.reduce(0) { $0 + $1.duration } / 60).rounded())
+                    Text("\(minutes) min without sleep data across \(gaps.count) gaps")
+                }
+            }.font(.footnote).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -1293,6 +1352,7 @@ private struct Trends: View {
                         if let stages = SleepNight.stages(history,morning:current) {
                             VStack(alignment:.leading,spacing:14) {
                                 NightBreakdown(light:stages.light,deep:stages.deep,selected:metric)
+                                SleepRecordingNote(windows:SleepNight.recordingWindows(history,morning:current))
                                 Divider()
                                 HStack {
                                     Text(metric == .sleep ? "Nightly goal" : "Total asleep")
@@ -1373,8 +1433,18 @@ private struct Trends: View {
     }
 
     private var note: String {
-        if [.hrv,.stress,.fatigue].contains(metric) { return "Experimental. These are ring-reported fields with unverified meanings and algorithms." }
-        if metric.nightly { return "Each night runs from local noon to the next noon. The graph labels the evening. Only recorded light and deep sleep count toward the total." }
+        if [.hrv,.stress,.fatigue].contains(metric) {
+            let index = metric == .hrv ? 8 : metric == .stress ? 6 : 5
+            let recorded = history.filter { $0.starter != true }.compactMap { metric.value($0) }
+            let range = recorded.min().flatMap { low in recorded.max().map { high in
+                " Across \(recorded.count) saved checks, the raw value ranged from \(low) to \(high)."
+            }} ?? ""
+            return "Swan reads byte \(index) of the oxygen response (0x24, counting from zero). The name comes from a community decoder. The formula and units are unverified." + range
+        }
+        if metric == .energy || metric == .distance {
+            return "The ring estimates this from activity. Swan carries the last total forward if the counters reset together before local midnight. Missing syncs can leave gaps." + (metric == .energy ? " This is an activity estimate, not total daily energy use." : "")
+        }
+        if metric.nightly { return "Each night runs from local noon to the next noon. The graph labels the evening. Only the ring’s estimated light and deep minutes count. Afternoon blocks before 6 p.m. totaling up to an hour are kept separate when followed by a gap of at least two hours and two or more hours of overnight readings. Missing blocks can shorten the total. Unrecognized codes are not counted as awake." }
         if metric == .steps && days == 1 { return "Each point uses the larger of the live counter and imported steps so far." }
         if days > 1 && metric == .steps { return "Each day uses the larger of the last live counter and the sum of imported blocks. Missing days are excluded." }
         if daily { return "Each day shows its latest reading. Missing days are excluded from the average." }

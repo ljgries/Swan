@@ -3,7 +3,13 @@ import CoreBluetooth
 import Combine
 
 final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
-    @Published var status = "Find your ring to start"
+    @Published var status = "Find your ring to start" {
+        didSet {
+            #if DEBUG && os(iOS) && !targetEnvironment(simulator)
+            UserDefaults.standard.set(status,forKey:"lastConnectionStatus")
+            #endif
+        }
+    }
     @Published var found: [CBPeripheral] = []
     @Published var selected: CBPeripheral?
     @Published var ready = false
@@ -87,7 +93,10 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     private var starterAnchor: Date?
     private(set) var chartHistory: [Reading] = []
     @Published private(set) var history: [Reading] = [] {
-        didSet { chartHistory = starterAnchor.map { history.withStarterWeek(endingBefore:$0) } ?? history }
+        didSet {
+            let chart = SleepNight.separateAfternoon(history).localCounters()
+            chartHistory = starterAnchor.map { chart.withStarterWeek(endingBefore:$0) } ?? chart
+        }
     }
     @Published private(set) var lightMinutes: Int?
     @Published private(set) var deepMinutes: Int?
@@ -96,12 +105,28 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     var sleepMinutes: Int? { lightMinutes.map { $0 + (deepMinutes ?? 0) } }
     var csv: String { history.csv }
     private enum Job { case pulse, oxygen, activity, sleep, raw, schedule, locate }
-    @Published private var job: Job?
+    @Published private(set) var passiveOxygen = [Reading]()
+    var latestMovementMinutes: Int? {
+        guard ready, firmware == "003A002AV138",
+              let row = history.last(where: { $0.steps != nil }),
+              row.date == synced, let live = row.ringFrame, let summary = row.activitySummary else { return nil }
+        return Packet.movementMinutes(activity:live,summary:summary)
+    }
+    private var passiveTrace = OxygenTrace()
+    private var oxygenTrace = OxygenTrace()
+    @Published private var job: Job? {
+        didSet {
+            if job == .oxygen { passiveTrace = OxygenTrace() }
+            else { oxygenTrace = OxygenTrace() }
+        }
+    }
     var busy: Bool { job != nil }
     var measuring: Bool { job == .pulse || measuringOxygen }
     var measuringOxygen: Bool { job == .oxygen }
     private var archive: Archive?
     private var pending: [Reading] = []
+    private var activityPollID: UUID?
+    private var transfer = HistoryTransfer()
     private var batteryChar: CBCharacteristic?
     private var periodic: Timer?
     private var writable = true
@@ -175,12 +200,16 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         // Reconnecting must not replace newer in-memory readings with stale disk data.
         if archive?.file == store.file && writable { return }
         archive = store
+        passiveOxygen = []
+        passiveTrace = OxygenTrace()
+        activityPollID = nil
         archiveError = nil
         writable = true
         ringOffset = nil
         do {
             let state = try store.restore()
             history = state.rows
+            passiveOxygen = Array((state.passiveOxygen ?? []).suffix(32))
             ringOffset = state.offset
         }
         catch {
@@ -194,8 +223,8 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     private func summarize() {
         rawCount = history.filter { $0.raw != nil }.count
         let now = Date()
-        sleepDate = history.last { $0.sleepMinutes != nil && $0.date <= now }?.night
-        let night = history.filter { $0.sleepMinutes != nil && $0.date <= now && $0.night == sleepDate }
+        sleepDate = chartHistory.last { $0.sleepMinutes != nil && $0.date <= now }?.night
+        let night = chartHistory.filter { $0.sleepMinutes != nil && $0.date <= now && $0.night == sleepDate }
         lightMinutes = night.isEmpty ? nil : night.compactMap(\.lightMinutes).reduce(0,+)
         deepMinutes = night.isEmpty ? nil : night.compactMap(\.deepMinutes).reduce(0,+)
         let last = history.last { $0.steps != nil }
@@ -207,10 +236,10 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         oxygen = history.last { $0.oxygen != nil }?.oxygen
     }
 
-    @discardableResult private func persist(_ rows: [Reading]) -> Bool {
+    @discardableResult private func persist(_ rows: [Reading], erasing: Bool = false) -> Bool {
         guard writable else { return false }
         do {
-            try archive?.save(rows,offset:ringOffset)
+            try archive?.save(rows,offset:ringOffset,passiveOxygen:erasing ? [] : passiveOxygen)
             archiveError = nil
             return true
         } catch {
@@ -232,7 +261,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
 
     func eraseHistory() {
         guard !busy, writable else { return }
-        guard persist([]) else {
+        guard persist([],erasing:true) else {
             archiveError = "History wasn’t deleted. Try again to save your readings, then confirm deletion separately."
             return
         }
@@ -240,7 +269,10 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         UserDefaults.standard.set(false,forKey:"starterWeekDate")
         #endif
         starterAnchor = nil
+        passiveTrace = OxygenTrace()
+        passiveOxygen = []
         history = []
+        activityPollID = nil
         summarize()
     }
 
@@ -345,6 +377,12 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
             self.clear()
             if p.identifier == self.lastID { self.remembered = p }
             self.status = "No response. Wake the ring and scan again."
+            if p.identifier == self.lastID && self.autoSync {
+                DispatchQueue.main.asyncAfter(deadline:.now()+45) { [weak self] in
+                    guard let self, !self.manualDiscovery, self.manager?.state == .poweredOn else { return }
+                    self.resumeTracking()
+                }
+            }
         }
     }
 
@@ -362,7 +400,9 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         timeout?.invalidate()
         timer?.invalidate()
         automaticMeasurement = false
+        passiveTrace = OxygenTrace()
         selected?.delegate = nil
+        activityPollID = nil
         selected = nil
         output = nil
         ready = false
@@ -433,7 +473,13 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         guard p == selected, c == notify else { return }
         if ready {
             if let error { finish(error.localizedDescription); return }
-            if !c.isNotifying { p.setNotifyValue(true,for:c) }
+            if !c.isNotifying {
+                // Let the peripheral finish disabling the previous subscription.
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.55) { [weak self] in
+                    guard let self, self.ready, self.selected == p, self.notify == c, !c.isNotifying else { return }
+                    p.setNotifyValue(true,for:c)
+                }
+            }
             return
         }
         timeout?.invalidate()
@@ -492,10 +538,20 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
 
     // Re-subscribing returns the current 03 counters. Never send 02 (profile write).
     private func awaitActivity() {
+        activityPollID = nil
         plan?.mark(.activity)
         job = .activity
         status = "Reading activity…"
         deadline(10)
+        // A connection retained by the OS may not replay the initial counters.
+        // Retry once, only while the same request is still waiting.
+        let activeTimer = timer
+        DispatchQueue.main.asyncAfter(deadline:.now()+3) { [weak self] in
+            guard let self, self.timer === activeTimer, self.job == .activity,
+                  self.ready, let notify = self.notify, notify.isNotifying else { return }
+            self.status = "Retrying activity sync…"
+            self.selected?.setNotifyValue(false,for:notify)
+        }
     }
 
     func importWeek() {
@@ -514,7 +570,8 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         start(.sleep,.daily(1),"Checking yesterday’s sleep blocks…",seconds:5)
     }
     func importRawHistory() {
-        guard writable else { return }
+        guard writable, ready, !busy else { return }
+        transfer = HistoryTransfer()
         start(.raw,.history,"Reading stored samples…")
     }
     func locate() { start(.locate,.locate,"Calling ring…") }
@@ -578,7 +635,14 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
         }
         importSpan = 0
         let hasSleep = pending.contains { $0.sleepMinutes != nil }
-        let message = job == .sleep && !hasSleep ? "No sleep stages returned" : "Received \(pending.count) blocks"
+        let message: String
+        if job == .raw && transfer.groupCount > 0 && !transfer.complete {
+            message = "Saved available blocks. Verified \(transfer.completedGroups) of \(transfer.groupCount) groups."
+        } else if job == .sleep && !hasSleep {
+            message = pending.contains { $0.isSleepBlock } ? "Sleep blocks received without recognized stages" : "No sleep blocks returned"
+        } else {
+            message = "Received \(pending.count) blocks"
+        }
         finish(pending.isEmpty ? "No recognized samples received" : message)
         commitPending()
     }
@@ -604,50 +668,89 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     }
 
     func receiveFrame(_ data:Data) {
+        if data.first == 0x03 { activityPollID = nil }
+        if data.first == 0x13 {
+            // Several 03 notifications can share a wall second. Only pair
+            // the current poll, even if a later reading has the same clock.
+            guard ready, writable, data.count == 20, let id = activityPollID,
+                  let index = history.lastIndex(where: { $0.id == id }),
+                  let live = history[index].ringFrame, Packet.activityDate(live) != nil,
+                  live.dropFirst().prefix(4) == data.dropFirst().prefix(4),
+                  (0...5).contains(Date().timeIntervalSince(history[index].date)) else { return }
+            activityPollID = nil
+            history[index].activitySummary = data
+            save()
+            return
+        }
+        if job == .raw, data.first == 0x16, data.count == 20 {
+            transfer.accept(data)
+            deadline(4)
+        }
+        if data.first == 0x28 || data.first == 0x23 { passiveTrace = OxygenTrace() }
         guard let packet = Packet(data) else { return }
-        if job == .activity, let date = Packet.activityDate(data) {
+        if ready, writable, autoSync, !measuringOxygen, data.first == 0x24 {
+            let now = Date()
+            if let first = passiveTrace.frames.first, !(0...90).contains(now.timeIntervalSince(first.received)) {
+                passiveTrace = OxygenTrace()
+            }
+            if packet == .oxygenProgress { passiveTrace.record(data,at:now) }
+            if case .oxygen = packet, !passiveTrace.frames.isEmpty {
+                passiveOxygen.append(Reading(date:now,ringFrame:data,oxygenProgress:passiveTrace.frames))
+                passiveOxygen = Array(passiveOxygen.suffix(32))
+                passiveTrace = OxygenTrace()
+                save()
+            }
+            return
+        }
+        if ready, writable, let date = Packet.activityDate(data) {
             calibrate(ring:date,now:Date())
+        }
+        if packet == .oxygenProgress, measuringOxygen {
+            oxygenTrace.record(data)
+            return
         }
         if case let .oxygen(value) = packet, measuringOxygen {
             let b = Array(data)
             func field(_ index:Int) -> Int? { (1...254).contains(b[index]) ? Int(b[index]) : nil }
             let row = Reading(pulse:field(1),oxygen:value,reportedHRV:field(8),
-                              stress:b[6] <= 100 ? field(6) : nil,fatigue:field(5))
+                              stress:b[6] <= 100 ? field(6) : nil,fatigue:field(5),ringFrame:data,
+                              oxygenProgress:oxygenTrace.frames.isEmpty ? nil : oxygenTrace.frames)
             oxygen = value
             if let rate = row.pulse { pulse = rate; plan?.mark(.pulse) }
             history.append(row)
             stopMeasurement()
             return
         }
-        receive(packet)
+        receive(packet, frame:data)
     }
 
-    func receive(_ packet: Packet) {
+    func receive(_ packet: Packet, frame:Data? = nil) {
         switch packet {
         case let .activity(count, meters, energy):
             guard job == .activity else { return }
-            let row = Reading(steps:count,distance:meters,calories:energy,battery:battery)
+            let row = Reading(steps:count,distance:meters,calories:energy,battery:battery,ringFrame:frame)
             steps = count
             distance = meters
             calories = energy
             synced = row.date
             history.append(row)
+            activityPollID = row.id
             finish("Activity updated")
             save()
         case .firmware(let version): firmware = version
         case .battery(let percent) where batteryChar == nil: battery = percent
         case .movement(let date, let total) where job == .sleep:
-            pending.append(Reading(date:date,bucketSteps:total))
+            pending.append(Reading(date:date,bucketSteps:total,ringFrame:frame))
             deadline(3)
         case .pulse(let value) where job == .pulse:
             pulse = value
-            history.append(Reading(pulse:value))
+            history.append(Reading(pulse:value,ringFrame:frame))
             if automaticMeasurement { stopMeasurement() }
         case .pulse(let value) where writable && autoSync && ready && selected != nil && !measuring:
             if let last = history.last(where: { $0.pulse != nil }), Date().timeIntervalSince(last.date) < 30 { return }
             pulse = value
             plan?.mark(.pulse)
-            history.append(Reading(pulse:value))
+            history.append(Reading(pulse:value,ringFrame:frame))
             save()
         case .done where job == .pulse:
             finish(pulse == nil ? "No pulse reading" : "Pulse saved")
@@ -658,11 +761,11 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
             stopMeasurement()
         case .oxygenStopped where measuringOxygen: finish("No oxygen reading")
         case .sleep(let date, let samples) where job == .sleep:
-            if let row = Reading.sleep(date:date,samples:samples) { pending.append(row) }
+            if let row = Reading.sleep(date:date,samples:samples,frame:frame) { pending.append(row) }
             deadline(4)
         case .history(let date, let bytes) where job == .raw:
-            pending.append(Reading(date:date,raw:bytes))
-            deadline(4)
+            pending.append(Reading(date:date,raw:bytes,ringFrame:frame))
+            if transfer.complete { finishImport() } else { deadline(4) }
         case .historyDone where job == .raw: finishImport()
         case .located where job == .locate: finish("Ring acknowledged")
         case .scheduled(let on) where job == .schedule:

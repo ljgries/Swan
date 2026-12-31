@@ -39,7 +39,7 @@ enum Packet: Equatable {
             self = .movement(date,b[5...].reduce(0){ $0 + Int($1) })
         case 0x11:
             guard let date = Self.localTime(number(1)) else { return nil }
-            // 15 one-minute samples. Only 0x28 (light) and 0x63 (deep) are known.
+            // 15 slots. Identical codes throughout a block may be one repeated estimate.
             self = .sleep(date, Array(b[5...]))
         case 0x14 where (1...254).contains(b[5]): self = .pulse(Int(b[5]))
         case 0x16 where b[1] == 0xa0:
@@ -62,6 +62,25 @@ enum Packet: Equatable {
         let bytes = Array(data)
         guard bytes.count == 20, bytes[0] == 3 else { return nil }
         return localTime(bytes[1...4].reversed().reduce(0) { ($0 << 8) | Int($1) })
+    }
+
+    // Seconds in completed batches on the ring's clock. Never add to the step count.
+    static func movementMinutes(activity:Data, summary:Data) -> Int? {
+        guard activity.count == 20, activity.first == 3, activityDate(activity) != nil,
+              summary.count == 20, summary.first == 0x13,
+              activity.dropFirst().prefix(4) == summary.dropFirst().prefix(4) else { return nil }
+        let bytes = Array(summary)
+        let seconds = bytes[13...16].reversed().reduce(0) { $0 * 256 + Int($1) }
+        let elapsed = bytes[1...4].reversed().reduce(0) { $0 * 256 + Int($1) } % 86400
+        guard seconds % 60 == 0, seconds <= elapsed else { return nil }
+        return seconds / 60
+    }
+
+    // Provisional on 003A002AV138. Never add this aggregate to the sleep blocks.
+    static func candidateSleepSeconds(_ data:Data) -> Int? {
+        guard data.count == 20, data.first == 3 else { return nil }
+        let seconds = data.suffix(3).reversed().reduce(0) { ($0 << 8) | Int($1) }
+        return seconds <= 86400 ? seconds : nil
     }
 
     private static func localTime(_ seconds: Int) -> Date? {
@@ -102,5 +121,59 @@ enum Request: Equatable {
             bytes = [0x01] + timeBytes + [UInt8(bitPattern: Int8(hours))]
         }
         return Data(bytes + Array(repeating: 0, count: 20 - bytes.count))
+    }
+}
+
+// Observed on 003A002AV138. Verify a complete ordered transfer even when
+// the optional FF terminator is absent. Other layouts keep the timeout path.
+struct HistoryTransfer {
+    private(set) var groupCount = 0
+    private(set) var completedGroups = 0
+    private var remaining = 0
+    private var index = 0
+    private var start = 0
+    private var midnight: Int?
+    private var valid = true
+    var complete: Bool { valid && groupCount > 0 && groupCount == completedGroups && remaining == 0 }
+
+    mutating func accept(_ data:Data) {
+        guard data.count == 20, data.first == 0x16, valid else { return }
+        let bytes = Array(data)
+        func stamp(_ position:Int) -> Int {
+            bytes[position..<position+4].reversed().reduce(0) { $0*256+Int($1) }
+        }
+        switch bytes[1] {
+        case 0xf0:
+            guard groupCount == 0, bytes[6] > 0 else { valid = false; return }
+            groupCount = Int(bytes[6])
+            start = stamp(2)
+            // Some F0 headers name the ring day even when sampling began late.
+            // These are wall-clock seconds, before phone offset correction.
+            guard start != 0, start != Int(UInt32.max) else { valid = false; return }
+            if start % 86400 == 0 { midnight = start }
+        case 0xaa:
+            let next = stamp(3)
+            guard remaining == 0, completedGroups < groupCount,
+                  Int(bytes[2]) == completedGroups+1, bytes[7] > 0,
+                  next != 0, next != Int(UInt32.max),
+                  completedGroups > 0 || next == start || midnight != nil else { valid = false; return }
+            if let midnight, !(midnight..<(midnight+86400)).contains(next) {
+                valid = false
+                return
+            }
+            start = next
+            index = 0
+            remaining = Int(bytes[7])
+        case 0xa0:
+            guard remaining > 0, Int(bytes[6]) == index, stamp(2) == start + index*120 else {
+                valid = false
+                return
+            }
+            index += 1
+            remaining -= 1
+            if remaining == 0 { completedGroups += 1 }
+        case 0xff: break
+        default: valid = false
+        }
     }
 }

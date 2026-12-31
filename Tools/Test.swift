@@ -12,6 +12,19 @@ import Foundation
         for (command, prefix) in commands { precondition(command.data == frame(prefix)) }
         let sample = Data([3,253,124,21,106,72,1,0,0,31,1,0,0,18,0,0,0,80,70,0])
         precondition(Packet(sample) == .activity(328,287,18))
+        var summary = frame([0x13,253,124,21,106])
+        summary[13] = 120
+        precondition(Packet.movementMinutes(activity:sample,summary:summary) == 2)
+        summary[13] = 121
+        precondition(Packet.movementMinutes(activity:sample,summary:summary) == nil)
+        summary[13] = 120
+        summary[1] = 0
+        precondition(Packet.movementMinutes(activity:sample,summary:summary) == nil)
+        precondition(Packet.movementMinutes(activity:sample,summary:summary.dropLast()) == nil)
+        precondition(Packet.candidateSleepSeconds(sample) == 18000)
+        precondition(Packet.candidateSleepSeconds(sample.dropLast()) == nil)
+        precondition(Packet.candidateSleepSeconds(frame([0x11])) == nil)
+        precondition(Packet.candidateSleepSeconds(sample.prefix(17) + Data([255,255,255])) == nil)
         precondition(Packet(sample.dropLast()) == nil)
         precondition(Packet(sample + Data([0])) == nil)
         precondition(Packet(Request.pulse.data) == nil)
@@ -55,6 +68,35 @@ import Foundation
         precondition(Packet(frame([0x10] + clock + [1,2,3])) == .movement(date,6))
         precondition(Packet(frame([12,138,0,0,0,0,0,0,0,58,0,42,0])) == .firmware("003A002AV138"))
         precondition(Packet(sync) == .clockSet)
+        var stream = HistoryTransfer()
+        stream.accept(frame([0x16,0xf0,10,0,0,1,2]))
+        stream.accept(frame([0x16,0xaa,1,10,0,0,1,2]))
+        stream.accept(frame([0x16,0xa0,10,0,0,1,0]))
+        var missing = stream
+        let lastGroup = frame([0x16,0xaa,2,210,0,0,1,1])
+        let lastChunk = frame([0x16,0xa0,210,0,0,1,0])
+        missing.accept(lastGroup)
+        missing.accept(lastChunk)
+        precondition(!missing.complete)
+        stream.accept(frame([0x16,0xa0,130,0,0,1,1]))
+        stream.accept(lastGroup)
+        precondition(!stream.complete)
+        stream.accept(lastChunk)
+        precondition(stream.complete && stream.completedGroups == 2)
+        func dayTransfer(_ header:UInt32,_ first:UInt32) -> Bool {
+            var check = HistoryTransfer()
+            let a = withUnsafeBytes(of:header.littleEndian) { Array($0) }
+            let b = withUnsafeBytes(of:first.littleEndian) { Array($0) }
+            check.accept(frame([0x16,0xf0]+a+[1]))
+            check.accept(frame([0x16,0xaa,1]+b+[1]))
+            check.accept(frame([0x16,0xa0]+b+[0]))
+            return check.complete
+        }
+        precondition(dayTransfer(86400,114000))
+        precondition(!dayTransfer(86401,114000))
+        precondition(!dayTransfer(86400,172800))
+        precondition(!dayTransfer(86400,86399))
+        precondition(!dayTransfer(0,300))
         print("Packet tests passed")
     }
 }

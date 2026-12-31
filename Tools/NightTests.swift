@@ -12,7 +12,34 @@ import Foundation
             for t in stride(from:evening.timeIntervalSince1970,to:morning.timeIntervalSince1970,by:900) {
                 history.append(Reading(date:Date(timeIntervalSince1970:t),lightMinutes:10,deepMinutes:5))
             }
+            let afternoon = Reading(date:previous.addingTimeInterval(15*3600),lightMinutes:15,deepMinutes:0)
+            let withAfternoon = [afternoon] + history
+            let separated = SleepNight.separateAfternoon(withAfternoon,now:morning)
+            precondition(separated.map(\.id) == history.map(\.id))
+            precondition(SleepNight.separateAfternoon([afternoon],now:morning).count == 1)
+            precondition(SleepNight.separateAfternoon(withAfternoon,now:evening).count == withAfternoon.count)
             let count = history.count
+            precondition(SleepNight.gaps(history,morning:midnight,now:morning).isEmpty)
+            var partial = Array(history.dropFirst().dropLast())
+            let omitted = partial.remove(at:4)
+            var synthetic = omitted
+            synthetic.starter = true
+            partial.append(synthetic)
+            let gaps = SleepNight.gaps(partial.reversed(),morning:midnight,now:morning)
+            precondition(gaps == [DateInterval(start:omitted.date,duration:900)])
+            precondition(SleepNight.gaps(partial,morning:midnight,now:omitted.date).isEmpty)
+            let later = Reading(date:morning.addingTimeInterval(7200),lightMinutes:15,deepMinutes:0)
+            let laterEnd = later.date.addingTimeInterval(900)
+            let full = history + [later]
+            let ranges = SleepNight.recordingWindows(full.reversed(),morning:midnight,now:laterEnd)
+            precondition(ranges.count == 2 && ranges[0].span.end == morning)
+            precondition(ranges[1].span == DateInterval(start:later.date,duration:900))
+            precondition(ranges.allSatisfy { $0.gaps.isEmpty })
+            precondition(SleepNight.gaps(partial+[later],morning:midnight,now:laterEnd)==gaps)
+            precondition(SleepNight.stages(full,morning:midnight,now:laterEnd)?.light == 10*count+15)
+            var earlier = later
+            earlier.date = later.date.addingTimeInterval(-900)
+            precondition(SleepNight.gaps(history+[earlier],morning:midnight,now:laterEnd).first?.duration == 6300)
             let mins = Int(morning.timeIntervalSince(evening))/60
             history.mergeRingRecords(history)
             precondition(history.count == count)

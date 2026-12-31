@@ -16,6 +16,16 @@ import Foundation
         let block = Reading(date: stamp, lightMinutes: 10, deepMinutes: 5)
         let bucket = Reading(date: stamp, bucketSteps: 82)
         let local = Reading(date: now, pulse: 77)
+        let recent = Reading(date: now, bucketSteps: 0, ringFrame: Data(repeating: 0, count: 20))
+        let stale = recent.corrected(by: offset)
+        var collision = [stale]
+        collision.mergeRingRecords([recent.corrected(by: 1)], now: now)
+        precondition(collision.count == 1 && collision[0].date == now.addingTimeInterval(1))
+        var repaired = StoredHistory(rows: [stale, block.corrected(by: offset)], offset: 1)
+        repaired.repairFutureImports(now: now)
+        precondition(repaired.rows.first?.date == midnight.addingTimeInterval(-900))
+        precondition(repaired.rows.last?.date == now.addingTimeInterval(1))
+        precondition(repaired.rows.last?.ringFrame == recent.ringFrame)
         let rows = [block, bucket, local]
         try FileManager.default.createDirectory(at: archive.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(rows).write(to: archive.file)
@@ -35,7 +45,10 @@ import Foundation
         let restored = try archive.restore()
         let separate = try other.restore()
         precondition(restored.offset == offset && restored.rows.csv == migrated.csv)
-        precondition(restored.rows.csv.contains(",\(Int(offset))\r\n"))
+        let lines = restored.rows.csv.components(separatedBy:"\r\n")
+        let offsetIndex = lines[0].components(separatedBy:",").firstIndex(of:"offset_seconds")!
+        let offsets = lines.dropFirst().filter { !$0.isEmpty }.map { $0.components(separatedBy:",")[offsetIndex] }
+        precondition(offsets.filter { $0 == String(Int(offset)) }.count == 2)
         precondition(separate.offset == nil && separate.rows.isEmpty)
 
         let radio = Radio(testArchive: other)
@@ -58,6 +71,37 @@ import Foundation
         precondition(radio.history.first?.raw == [2,3])
         let state = try other.restore()
         precondition(state.offset == -600 && state.rows.count == 1)
+        let sampleStore = Archive(id:UUID(),root:root)
+        let sensor = Radio(testArchive:sampleStore)
+        var live = Request.clock(Date()).data
+        live[0] = 3
+        live[5] = 22
+        var summary = live
+        summary[0] = 0x13
+        summary[13] = 60
+        var wrong = summary
+        wrong[1] ^= 1
+        sensor.refresh()
+        sensor.receiveFrame(live)
+        sensor.receiveFrame(wrong)
+        sensor.receiveFrame(summary.dropLast())
+        precondition(sensor.history.count == 1 && sensor.history[0].activitySummary == nil)
+        sensor.receiveFrame(summary)
+        sensor.receiveFrame(summary)
+        let saved = try sampleStore.restore()
+        precondition(saved.rows.count == 1 && saved.rows[0].activitySummary == summary)
+        precondition(saved.rows[0].ringFrame == live && saved.rows[0].steps == 22)
+        precondition(sensor.chartHistory.count == 1 && sensor.rawCount == 0)
+        precondition(sensor.csv.contains(summary.map{String(format:"%02x",$0)}.joined()))
+        sensor.refresh()
+        sensor.receiveFrame(live)
+        sensor.receiveFrame(live)
+        sensor.receiveFrame(summary)
+        precondition(sensor.history.count == 2 && sensor.history.last?.activitySummary == nil)
+        sensor.eraseHistory()
+        sensor.receiveFrame(summary)
+        let empty = try sampleStore.restore()
+        precondition(empty.rows.isEmpty)
         print("Clock migration, deduplication, midnight grouping, per-ring storage, jitter and recalibration passed")
     }
 }
