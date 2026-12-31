@@ -7,7 +7,7 @@ I got a JRING-compatible smart ring in a white elephant gift exchange. I wanted 
 I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smart-Ring-Protocol](https://github.com/saksham2001/Smart-Ring-Protocol) and [PulseLoopiOS](https://github.com/saksham2001/PulseLoopiOS). If you’ve got an inexpensive smart ring and want to hack together your own take on an Oura Ring, I hope Swan gives you a starting point.
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4"><img src="docs/Swan.webp" width="286" alt="Swan opens from its widget, shows the swan clock, then switches from movement to pulse, sleep and a 30-night chart."></a>
+  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4"><img src="docs/Swan.webp" width="286" alt="Swan opens from its widget, shows the swan clock, then shows today’s active minutes, the weekly chart, pulse and sleep."></a>
 </p>
 
 <p align="center">

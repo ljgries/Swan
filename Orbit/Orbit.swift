@@ -249,14 +249,15 @@ private struct FlowGraph: View {
     var nights = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    // Preserve elapsed time between syncs. A single observation stays centered.
+    // The intraday domain is the whole local day, including DST transitions.
     private var positions: [Double] {
         if !intraday && days.count > 7 {
             return days.indices.map { 0.065 + 0.87 * Double($0)/Double(days.count-1) }
         }
         if !intraday { return days.indices.map { (Double($0)+0.5)/Double(days.count) } }
-        guard let first = days.first, let last = days.last, last > first else { return Array(repeating:0.5,count:days.count) }
-        return days.map { 0.08 + 0.84 * $0.timeIntervalSince(first)/last.timeIntervalSince(first) }
+        guard let first = days.first else { return [] }
+        let axis = LocalDayAxis(first)
+        return days.map { 0.08 + 0.84 * axis.fraction($0) }
     }
     private func nearest(_ x: CGFloat, width: CGFloat) -> Int {
         let xs = positions
@@ -264,12 +265,10 @@ private struct FlowGraph: View {
         return xs.indices.min { abs(xs[$0]-fraction) < abs(xs[$1]-fraction) } ?? 0
     }
     private func timeLabel(_ i:Int) -> String {
-        guard let first = days.first, let last = days.last else { return "" }
-        let date = first.addingTimeInterval(last.timeIntervalSince(first)*Double(i)/3)
-        if days.count > 1 && last.timeIntervalSince(first) < 180 {
-            return date.formatted(.dateTime.minute(.twoDigits).second(.twoDigits))
-        }
-        return date.formatted(.dateTime.hour().minute())
+        guard let first = days.first else { return "" }
+        if i == 4 { return "24:00" }
+        let parts = Calendar.current.dateComponents([.hour,.minute],from:LocalDayAxis(first).tick(i))
+        return String(format:"%02d:%02d",parts.hour ?? 0,parts.minute ?? 0)
     }
     var body: some View {
         GeometryReader { geo in
@@ -355,11 +354,11 @@ private struct FlowGraph: View {
                     let b = nights ? SleepNight.evening(last) : last
                     Text(intraday ? timeLabel(0) : a.formatted(.dateTime.month(.abbreviated).day()))
                     Spacer()
-                    if first != last {
-                        Text(intraday ? timeLabel(3) : b.formatted(.dateTime.month(.abbreviated).day()))
+                    if intraday || first != last {
+                        Text(intraday ? timeLabel(4) : b.formatted(.dateTime.month(.abbreviated).day()))
                     }
                 } else if intraday {
-                    ForEach(0..<(days.count > 1 ? 4 : 1),id:\.self) { i in
+                    ForEach(0..<5,id:\.self) { i in
                         if i > 0 { Spacer(minLength:0) }
                         Text(timeLabel(i)).font(.caption.weight(.medium)).monospacedDigit()
                             .foregroundStyle(.white.opacity(0.88))
@@ -1398,7 +1397,7 @@ private struct Trends: View {
                                   intraday:!daily,format:{ metric.format($0,miles:miles) },name:metric.rawValue,nights:metric.nightly)
                             .frame(height:184).padding(.horizontal,-18)
                             .id(metric.rawValue + String(days))
-                        if data.count > 1 {
+                        if data.count > 1 || (days == 1 && metric.cumulative) {
                             summary(data).padding(.horizontal,18).padding(.vertical,15).shore(metric.color)
                         }
                     }
@@ -1490,8 +1489,11 @@ private struct Trends: View {
         return VStack(alignment: .leading, spacing: 12) {
             if days == 1 && metric.cumulative {
                 if let first = data.first, let last = data.last {
-                    let elapsed = Duration.seconds(last.id.timeIntervalSince(first.id))
-                    LabeledContent("Time covered",value:elapsed.formatted(.units(allowed:[.hours,.minutes,.seconds],width:.abbreviated,maximumUnitCount:2)))
+                    LabeledContent("Chart range",value:"00:00 – 24:00")
+                    let a = first.id.formatted(date:.omitted,time:.shortened)
+                    let b = last.id.formatted(date:.omitted,time:.shortened)
+                    LabeledContent(data.count == 1 ? "Reading" : "First and last readings",value:data.count == 1 ? a : a + " – " + b)
+                        .font(.chartLabel).foregroundStyle(.secondary)
                 }
             } else if data.count > 1 {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing:12)) : AnyLayout(HStackLayout(spacing:8))

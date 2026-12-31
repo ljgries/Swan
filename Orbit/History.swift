@@ -238,6 +238,20 @@ enum SleepNight {
         return excluded.isEmpty ? rows : rows.filter { !excluded.contains($0.id) }
     }
 
+    // Use the newest actual night through this morning. A pre-midnight
+    // fragment belongs to tomorrow and should not displace the previous night.
+    static func lastRecorded(_ rows:[Reading], now:Date) -> (morning:Date,minutes:Int)? {
+        let today = Calendar.current.startOfDay(for:now)
+        var totals = [Date:Int]()
+        for row in rows where row.starter != true && row.date <= now {
+            guard let minutes = row.sleepMinutes, minutes > 0 else { continue }
+            let morning = row.night
+            if morning <= today { totals[morning,default:0] += minutes }
+        }
+        guard let morning = totals.keys.max(), let minutes = totals[morning] else { return nil }
+        return (morning,minutes)
+    }
+
     static func latest(_ rows:[Reading], now:Date) -> Date {
         let cal = Calendar.current
         let today = cal.startOfDay(for:now)
@@ -370,6 +384,20 @@ extension Array where Element == Reading {
 }
 
 // Keep the calendar domain intact even when the ring missed entire days.
+struct LocalDayAxis {
+    let span: DateInterval
+    init(_ date:Date, calendar:Calendar = .current) {
+        let start = calendar.startOfDay(for:date)
+        span = DateInterval(start:start,end:calendar.date(byAdding:.day,value:1,to:start)!)
+    }
+    func fraction(_ date:Date) -> Double {
+        min(1,max(0,date.timeIntervalSince(span.start)/span.duration))
+    }
+    func tick(_ i:Int) -> Date {
+        span.start.addingTimeInterval(span.duration*Double(i)/4)
+    }
+}
+
 struct DailySeries {
     let dates: [Date]
     let values: [Int?]
