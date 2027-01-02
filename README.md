@@ -7,14 +7,14 @@ I got a JRING-compatible smart ring in a white elephant gift exchange. I wanted 
 I got a head start from [@saksham2001](https://github.com/saksham2001)’s [Smart-Ring-Protocol](https://github.com/saksham2001/Smart-Ring-Protocol) and [PulseLoopiOS](https://github.com/saksham2001/PulseLoopiOS). If you’ve got an inexpensive smart ring and want to hack together your own take on an Oura Ring, I hope Swan gives you a starting point.
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4"><img src="docs/Swan.webp" width="286" alt="Swan opens from its widget, shows the swan clock, then shows today’s active minutes, the weekly chart, pulse and sleep."></a>
+  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4"><img src="docs/Swan.webp" width="286" alt="Swan’s clock floats on water above a pulse chart. The trailer moves through steps, pulse, weekly sleep and a single night’s sleep stages."></a>
 </p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4">15-second walkthrough (MP4)</a> · <a href="docs/README.md">Still screenshots</a>
+  <a href="https://raw.githubusercontent.com/ljgries/Swan/main/docs/Swan.mp4">Watch the 15-second trailer (MP4)</a> · <a href="docs/README.md">Still screenshots</a>
 </p>
 
-The walkthrough uses sample data in the iPhone simulator. The opening shows the widget on a staged Home Screen.
+The swan’s body points to the hour and its beak points to the minute. I filmed the trailer in the iPhone simulator with sample readings. The opening features the widget from my personal build.
 
 ## Where to buy a ring
 
