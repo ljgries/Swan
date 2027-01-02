@@ -45,7 +45,7 @@ extension View {
     }
 }
 
-private struct OrbitGlass<S: InsettableShape>: ViewModifier {
+private struct SwanGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     let accent: Color
     var interactive = false
@@ -54,7 +54,7 @@ private struct OrbitGlass<S: InsettableShape>: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if solid || contrast == .increased {
-            content.background(OrbitPalette.surface,in:shape)
+            content.background(SwanPalette.surface,in:shape)
                 .overlay(shape.strokeBorder(.white.opacity(0.45),lineWidth:1).allowsHitTesting(false))
         } else {
             content.background {
@@ -205,7 +205,7 @@ struct LakeSwan: View {
             g.translateBy(x:0,y:12.6)
             g.scaleBy(x:1,y:0.86)
         }
-        let cream = OrbitPalette.ivory
+        let cream = SwanPalette.ivory
         let shade = Color(red:0.68,green:0.70,blue:0.67)
         func p(_ x:Double,_ y:Double)->CGPoint { CGPoint(x:x,y:y) }
         // Each group after the first point is a cubic curve.
@@ -322,7 +322,7 @@ private struct Shore: InsettableShape {
 extension View {
     func shore(_ accent:Color)->some View {
         padding(.horizontal,26).padding(.vertical,20)
-            .modifier(OrbitGlass(shape:Shore(),accent:accent))
+            .modifier(SwanGlass(shape:Shore(),accent:accent))
             .padding(.horizontal,-44)
     }
 }

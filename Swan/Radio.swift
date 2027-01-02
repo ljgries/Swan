@@ -51,7 +51,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     private func createManager() {
         #if os(iOS) && !targetEnvironment(simulator)
         manager = CBCentralManager(delegate:self, queue:nil, options:[
-            CBCentralManagerOptionRestoreIdentifierKey:"com.example.OrbitRing.central"
+            CBCentralManagerOptionRestoreIdentifierKey:"com.example.SwanRing.central"
         ])
         #else
         manager = CBCentralManager(delegate:self,queue:nil)
@@ -141,7 +141,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
     }
     #endif
 
-    #if targetEnvironment(simulator) || ORBIT_DEMO
+    #if targetEnvironment(simulator) || SWAN_DEMO
     private func previewHistory() {
         // Simulated values are never written to the device archive.
         let cal = Calendar.current
@@ -171,7 +171,7 @@ final class Radio: NSObject, ObservableObject, CBCentralManagerDelegate, CBPerip
 
     override init() {
         super.init()
-        #if targetEnvironment(simulator) || ORBIT_DEMO
+        #if targetEnvironment(simulator) || SWAN_DEMO
         if CommandLine.arguments.contains("--starter") {
             starterAnchor = Date()
             history = []

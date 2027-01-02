@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 phone=${1:?Pass the paired iPhone identifier}
 derived=$(mktemp -d)
-xcodebuild -quiet -project Orbit.xcodeproj -scheme Orbit -configuration Debug \
+xcodebuild -quiet -project Swan.xcodeproj -scheme Swan -configuration Debug \
   -destination "platform=iOS,id=$phone" -derivedDataPath "$derived" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 app="$derived/Build/Products/Debug-iphoneos/Swan.app"

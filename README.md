@@ -1,6 +1,6 @@
 # Swan
 
-<img src="Orbit/Assets.xcassets/AppIcon.appiconset/Orbit.png" width="88" alt="White swan on dark water">
+<img src="Swan/Assets.xcassets/AppIcon.appiconset/Swan.png" width="88" alt="White swan on dark water">
 
 I got a JRING-compatible smart ring in a white elephant gift exchange. I wanted to see what I could build with it, so I made Swan, a SwiftUI app I use to track movement, pulse, and sleep.
 
@@ -38,7 +38,7 @@ I also caught an oxygen check while my Mac was just listening. The ring sent 24 
 
 ## Try it
 
-1. Open `Orbit.xcodeproj` in Xcode. Choose the Orbit scheme and an iPhone simulator, then press **⌘R**. The simulator uses fictional readings and requires no ring.
+1. Open `Swan.xcodeproj` in Xcode. Choose the Swan scheme and an iPhone simulator, then press **⌘R**. The simulator uses fictional readings and requires no ring.
 2. For a real iPhone running iOS 17 or later, select your team and a unique bundle identifier under **Signing & Capabilities**. Choose your iPhone and run the app.
 3. Close JRING, disconnect other Bluetooth clients, and allow Bluetooth access in Swan. Wake the ring on its charger if necessary, then open **Ring → Scan for rings**.
 
@@ -66,23 +66,23 @@ The charts account for counter resets and show gaps between recorded sleep block
 
 ## Start tinkering
 
-- [Packet.swift](Orbit/Packet.swift) contains the Bluetooth requests and packet decoder. Start here to compare your ring’s replies.
-- [Radio.swift](Orbit/Radio.swift) handles connections, automatic tracking, and sync.
-- [History.swift](Orbit/History.swift) handles local storage, clock corrections, and noon-to-noon sleep windows.
-- [Orbit.swift](Orbit/Orbit.swift) contains the SwiftUI views, charts, and lake reflections.
-- [Components.swift](Orbit/Components.swift) defines the shared glass panels and selectors. [Colors.swift](Orbit/Colors.swift) and [Typography.swift](Orbit/Typography.swift) define the palette and type styles.
+- [Packet.swift](Swan/Packet.swift) contains the Bluetooth requests and packet decoder. Start here to compare your ring’s replies.
+- [Radio.swift](Swan/Radio.swift) handles connections, automatic tracking, and sync.
+- [History.swift](Swan/History.swift) handles local storage, clock corrections, and noon-to-noon sleep windows.
+- [Swan.swift](Swan/Swan.swift) contains the SwiftUI views, charts, and lake reflections.
+- [Components.swift](Swan/Components.swift) defines the shared glass panels and selectors. [Colors.swift](Swan/Colors.swift) and [Typography.swift](Swan/Typography.swift) define the palette and type styles.
 
 Run the packet tests from the project root with an active Xcode toolchain.
 
 ```sh
-sh Tools/build Orbit/Packet.swift Tools/Test.swift -o /tmp/orbit-packets
-/tmp/orbit-packets
+sh Tools/build Swan/Packet.swift Tools/Test.swift -o /tmp/swan-packets
+/tmp/swan-packets
 ```
 
 To check the clock at every minute of the day and in a half-hour time zone, run this on macOS.
 
 ```sh
-xcrun swiftc Orbit/Colors.swift Orbit/Components.swift Orbit/Typography.swift Tools/SwanTimeTests.swift -o /tmp/swan-clock
+xcrun swiftc Swan/Colors.swift Swan/Components.swift Swan/Typography.swift Tools/SwanTimeTests.swift -o /tmp/swan-clock
 /tmp/swan-clock
 ```
 

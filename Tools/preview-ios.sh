@@ -18,7 +18,7 @@ if [[ -d "$hub" ]]; then
 else
   open -a Simulator --args -CurrentDeviceUDID "$phone"
 fi
-xcodebuild -quiet -project Orbit.xcodeproj -scheme Orbit -configuration Debug -destination "platform=iOS Simulator,id=$phone" -derivedDataPath "$derived" build
+xcodebuild -quiet -project Swan.xcodeproj -scheme Swan -configuration Debug -destination "platform=iOS Simulator,id=$phone" -derivedDataPath "$derived" build
 xcrun simctl install "$phone" "$derived/Build/Products/Debug-iphonesimulator/Swan.app"
-xcrun simctl launch --terminate-running-process "$phone" com.example.OrbitRing
+xcrun simctl launch --terminate-running-process "$phone" com.example.SwanRing
 echo "Running Swan on $phone"

@@ -9,7 +9,7 @@ import UIKit
 
 @MainActor final class TrackingDelegate: NSObject, UIApplicationDelegate {
     static let radio = Radio()
-    static let identifier = (Bundle.main.bundleIdentifier ?? "com.example.OrbitRing") + ".refresh"
+    static let identifier = (Bundle.main.bundleIdentifier ?? "com.example.SwanRing") + ".refresh"
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey:Any]? = nil) -> Bool {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { task in
@@ -43,7 +43,7 @@ import UIKit
 }
 #endif
 
-@main struct OrbitApp: App {
+@main struct SwanApp: App {
     #if os(iOS) && !targetEnvironment(simulator)
     @UIApplicationDelegateAdaptor(TrackingDelegate.self) private var delegate
     #endif
@@ -195,7 +195,7 @@ private struct LightField: View {
 
     var body: some View {
         ZStack {
-            OrbitPalette.canvas
+            SwanPalette.canvas
             if !suppressLight {
                 WaterSurface(paused:still || !visible || phase != .active,still:still)
             }
@@ -446,7 +446,7 @@ private extension View {
 }
 
 private struct ActionStyle: ButtonStyle {
-    var tint: Color = OrbitPalette.pearl
+    var tint: Color = SwanPalette.pearl
     var filled = false
     @Environment(\.isEnabled) private var enabled
 
@@ -482,14 +482,14 @@ struct Dashboard: View {
     @AppStorage("sleepGoal") private var sleepGoal = 480
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.dynamicTypeSize) private var typeSize
-    #if targetEnvironment(simulator) || ORBIT_DEMO
+    #if targetEnvironment(simulator) || SWAN_DEMO
     @State private var chartMetric:Metric = CommandLine.arguments.contains("--sleep") ? .sleep : CommandLine.arguments.contains("--pulse") ? .pulse : .steps
     #else
     @State private var chartMetric = Metric.steps
     #endif
     @State private var focus = 6
     @State private var weekOffset = 0
-    #if targetEnvironment(simulator) || ORBIT_DEMO
+    #if targetEnvironment(simulator) || SWAN_DEMO
     @State private var selectedMetric:Metric = CommandLine.arguments.contains("--sleep") ? .sleep : .steps
     #else
     @State private var selectedMetric = Metric.steps
@@ -510,7 +510,7 @@ struct Dashboard: View {
         page = .trends
     }
     @AppStorage("miles") private var miles = false
-    #if targetEnvironment(simulator) || ORBIT_DEMO
+    #if targetEnvironment(simulator) || SWAN_DEMO
     @State private var page:Page = CommandLine.arguments.contains("--trends") ? .trends :
         CommandLine.arguments.contains("--ring") ? .ring : .overview
     #else
@@ -588,7 +588,7 @@ struct Dashboard: View {
                                         #else
                                         HStack(spacing:5) {
                                             Image(systemName:radio.ready ? "circle.inset.filled" : "circle.dashed")
-                                                .foregroundStyle(radio.ready ? OrbitPalette.pearl : Color.secondary)
+                                                .foregroundStyle(radio.ready ? SwanPalette.pearl : Color.secondary)
                                             Text((radio.ready ? radio.battery : nil).map { "\($0)%" } ?? (radio.ready ? "Connected" : radio.selected == nil ? "Offline" : "Connecting"))
                                         }
                                         #endif
@@ -597,7 +597,7 @@ struct Dashboard: View {
                             }
                         }
                     }.tabItem {
-                        if item == .overview { Label(item.rawValue,image:"OrbitTab") }
+                        if item == .overview { Label(item.rawValue,image:"SwanTab") }
                         else { Label(item.rawValue,systemImage:item.icon) }
                     }.tag(item)
                 }
@@ -610,7 +610,7 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity)
         .background(ink.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .tint(OrbitPalette.pearl)
+        .tint(SwanPalette.pearl)
         #if targetEnvironment(simulator)
         .task {
             guard CommandLine.arguments.contains("--lighting-preview"), !still else { return }
@@ -650,10 +650,10 @@ struct Dashboard: View {
         HStack(spacing:8) {
             HStack(spacing:8) {
                 #if os(iOS)
-                Image("OrbitMark").resizable().frame(width:35,height:35)
+                Image("SwanMark").resizable().frame(width:35,height:35)
                     .clipShape(RoundedRectangle(cornerRadius:9,style:.continuous))
                 #else
-                Image("Orbit").resizable().frame(width:35,height:35)
+                Image("Swan").resizable().frame(width:35,height:35)
                     .clipShape(RoundedRectangle(cornerRadius:9,style:.continuous))
                 #endif
                 Text("Swan").font(.system(.title2,design:.rounded,weight:.bold)).tracking(-0.5)
@@ -672,13 +672,13 @@ struct Dashboard: View {
             }
             Button { page = .ring } label: {
                 HStack(spacing: 6) {
-                    #if targetEnvironment(simulator) || ORBIT_DEMO
+                    #if targetEnvironment(simulator) || SWAN_DEMO
                     Label("Sample data",systemImage:"iphone")
                     #else
-                    Circle().fill(radio.ready ? OrbitPalette.pearl : Color.secondary).frame(width: 7, height: 7)
+                    Circle().fill(radio.ready ? SwanPalette.pearl : Color.secondary).frame(width: 7, height: 7)
                     Text(radio.ready ? "Connected" : radio.selected != nil ? "Connecting" : "Offline")
                     if let battery = radio.battery {
-                        Text("\(battery)%").foregroundStyle(battery < 15 ? coral : OrbitPalette.pearl)
+                        Text("\(battery)%").foregroundStyle(battery < 15 ? coral : SwanPalette.pearl)
                     }
                 #endif
                 }.font(.annotation).monospacedDigit()
@@ -696,7 +696,7 @@ struct Dashboard: View {
                         Image(systemName: item.icon).font(.headline)
                         Text(item.rawValue).font(.caption.weight(.semibold))
                     }.frame(maxWidth: .infinity, minHeight: 52)
-                        .foregroundStyle(page == item ? OrbitPalette.pearl : Color.secondary)
+                        .foregroundStyle(page == item ? SwanPalette.pearl : Color.secondary)
                         .background(.white.opacity(page == item ? 0.12 : 0), in: Capsule())
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(page == item ? .isSelected : [])
@@ -715,7 +715,7 @@ struct Dashboard: View {
                     Button { radio.disconnect() } label: {
                         Text(radio.ready ? "Disconnect" : "Cancel")
                             .font(.chartLabel).frame(minHeight:44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
+                    }.buttonStyle(.plain).foregroundStyle(SwanPalette.pearl)
                 }
             }
             if radio.selected == nil {
@@ -726,7 +726,7 @@ struct Dashboard: View {
                     } label: {
                         Label("Reconnect saved ring",systemImage:"arrow.clockwise")
                             .frame(maxWidth:.infinity,minHeight:44)
-                    }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
+                    }.buttonStyle(.plain).foregroundStyle(SwanPalette.pearl)
                 }
                 ForEach(radio.found, id: \.identifier) { p in
                     Button {
@@ -763,7 +763,7 @@ struct Dashboard: View {
 
     @ViewBuilder private var overview: some View {
         hero
-        #if !targetEnvironment(simulator) && !ORBIT_DEMO
+        #if !targetEnvironment(simulator) && !SWAN_DEMO
         if !radio.ready || radio.measuring { connection }
         #endif
         if chartMetric == .pulse {
@@ -925,7 +925,7 @@ struct Dashboard: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Ring estimates").font(.sectionTitle)
                 Spacer()
-                Text("Experimental").font(.caption.weight(.medium)).foregroundStyle(OrbitPalette.pearl)
+                Text("Experimental").font(.caption.weight(.medium)).foregroundStyle(SwanPalette.pearl)
             }
             ForEach([Metric.hrv, .stress, .fatigue], id: \.self) { metric in
                 let value = radio.history.last { metric.value($0) != nil }.flatMap(metric.value)
@@ -942,7 +942,7 @@ struct Dashboard: View {
             }
             Text("These estimates come from oxygen checks. Their meaning and scales are unverified.")
                 .font(.footnote).foregroundStyle(.secondary)
-        }.panel(OrbitPalette.pearl)
+        }.panel(SwanPalette.pearl)
     }
 
     private func sensor(oxygen: Bool) -> some View {
@@ -963,7 +963,7 @@ struct Dashboard: View {
         AdaptiveRow {
             Button("Sync Night") { radio.refreshSleep() }.frame(maxWidth:.infinity,minHeight:44)
             Button("Import 7 Days") { radio.importWeek() }.frame(maxWidth:.infinity,minHeight:44)
-        }.font(.chartLabel).buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl).disabled(radio.busy || !radio.canRecord)
+        }.font(.chartLabel).buttonStyle(.plain).foregroundStyle(SwanPalette.pearl).disabled(radio.busy || !radio.canRecord)
     }
 
     private var ringTools: some View {
@@ -972,7 +972,7 @@ struct Dashboard: View {
             Button { radio.locate() } label: {
                 Label("Signal connected ring", systemImage: "dot.radiowaves.left.and.right")
                     .font(.chartLabel).frame(minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(OrbitPalette.pearl)
+            }.buttonStyle(.plain).foregroundStyle(SwanPalette.pearl)
             Divider()
             LabeledContent("Ring heart rate", value:radio.scheduleConfirmed.map { $0 ? "Every 30 min" : "Off" } ?? "Unconfirmed")
                 .font(.chartLabel)
@@ -988,7 +988,7 @@ struct Dashboard: View {
                 .font(.headline).monospacedDigit()
             Text("Stored values can repeat a single pulse reading. Swan keeps them out of heart rate averages.")
                 .font(.footnote).foregroundStyle(.secondary)
-            Button("Import stored samples") { radio.importRawHistory() }.disabled(!radio.canRecord).buttonStyle(ActionStyle(tint: OrbitPalette.pearl))
+            Button("Import stored samples") { radio.importRawHistory() }.disabled(!radio.canRecord).buttonStyle(ActionStyle(tint: SwanPalette.pearl))
         }.panel().disabled(radio.busy)
     }
 
@@ -1000,7 +1000,7 @@ struct Dashboard: View {
     }
 
     @ViewBuilder private var settings: some View {
-        #if !targetEnvironment(simulator) && !ORBIT_DEMO
+        #if !targetEnvironment(simulator) && !SWAN_DEMO
         connection
         #endif
         if let ring = radio.selected {
@@ -1049,7 +1049,7 @@ struct Dashboard: View {
                             LabeledContent(row.0,value:row.1)
                         }
                     }.font(.subheadline).monospacedDigit().padding(.top,10)
-                }.tint(OrbitPalette.pearl)
+                }.tint(SwanPalette.pearl)
             }
             if let battery = radio.battery, battery <= 10 {
                 Label("Charge your ring. Automatic pulse and oxygen requests from Swan are paused.",systemImage:"battery.0percent")
@@ -1057,7 +1057,7 @@ struct Dashboard: View {
             }
             Text(radio.autoSync ? "Swan catches up when connected. Background timing depends on iOS." : "Connect your ring to sync manually or update its heart rate schedule.")
                 .font(.footnote).foregroundStyle(.white.opacity(0.84))
-        }.panel(OrbitPalette.pearl)
+        }.panel(SwanPalette.pearl)
         if radio.ready { ringTools }
         VStack(alignment:.leading,spacing:8) {
             LabeledContent("Local history") {
@@ -1091,8 +1091,8 @@ struct Dashboard: View {
                 .font(.chartLabel).frame(maxWidth: .infinity, minHeight: 44)
                 .buttonStyle(.plain).foregroundStyle(coral).disabled((radio.history.isEmpty && radio.passiveOxygen.isEmpty) || radio.busy || radio.archiveError != nil)
             }.padding(.top,12)
-            }.tint(OrbitPalette.pearl).frame(minHeight:44)
-        }.padding(18).shore(OrbitPalette.pearl)
+            }.tint(SwanPalette.pearl).frame(minHeight:44)
+        }.padding(18).shore(SwanPalette.pearl)
     }
 }
 
@@ -1114,7 +1114,7 @@ private enum Metric: String, CaseIterable {
     case steps = "Steps", activity = "Active time", distance = "Distance", energy = "Energy", pulse = "Heart rate"
     case oxygen = "Blood oxygen", sleep = "Sleep", light = "Light sleep", deep = "Deep sleep", battery = "Battery"
 
-    var color: Color { OrbitPalette.pearl }
+    var color: Color { SwanPalette.pearl }
 
     var nightly: Bool { self == .sleep || self == .deep || self == .light }
     var cumulative: Bool { self == .steps || self == .activity || self == .distance || self == .energy }
@@ -1172,7 +1172,7 @@ private struct MetricHeadline: View {
         layout {
             Text(metric.nightly ? formatted : String(parts.first ?? "—"))
                 .font(.reading).monospacedDigit().contentTransition(.numericText())
-                .dynamicTypeSize(max(typeSize,.accessibility2)).foregroundStyle(OrbitPalette.ivory)
+                .dynamicTypeSize(max(typeSize,.accessibility2)).foregroundStyle(SwanPalette.ivory)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.72)
             if !metric.nightly, let unit, number != nil {
                 Text(unit).font(.chartLabel).foregroundStyle(.secondary)
@@ -1220,14 +1220,14 @@ private struct NightBreakdown: View {
                 let gap: CGFloat = light > 0 && deep > 0 ? 3 : 0
                 let width = max(0,proxy.size.width-gap)
                 HStack(spacing:gap) {
-                    Capsule().fill(OrbitPalette.pearl.gradient).frame(width:width*CGFloat(light)/CGFloat(max(1,light+deep)))
-                    Capsule().fill(OrbitPalette.pearl.opacity(0.42)).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
+                    Capsule().fill(SwanPalette.pearl.gradient).frame(width:width*CGFloat(light)/CGFloat(max(1,light+deep)))
+                    Capsule().fill(SwanPalette.pearl.opacity(0.42)).frame(width:width*CGFloat(deep)/CGFloat(max(1,light+deep)))
                 }
             }.frame(height:9).accessibilityHidden(true)
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment:.leading,spacing:10)) : AnyLayout(HStackLayout(spacing:18))
             layout {
-                if selected != .light { stage("Light sleep",light,OrbitPalette.pearl) }
-                if selected != .deep { stage("Deep sleep",deep,OrbitPalette.pearl) }
+                if selected != .light { stage("Light sleep",light,SwanPalette.pearl) }
+                if selected != .deep { stage("Deep sleep",deep,SwanPalette.pearl) }
             }
         }
     }
@@ -1389,7 +1389,7 @@ private struct Trends: View {
                                     Text(Metric.sleep.format(metric == .sleep ? sleepGoal : stages.light+stages.deep,miles:false))
                                         .fontWeight(.semibold)
                                 }.font(.subheadline).monospacedDigit()
-                            }.padding(18).shore(OrbitPalette.pearl)
+                            }.padding(18).shore(SwanPalette.pearl)
                         }
                     } else {
                         FlowGraph(values:graph.values,days:graph.dates,tint:metric.color,

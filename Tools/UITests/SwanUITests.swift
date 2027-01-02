@@ -1,8 +1,8 @@
 import XCTest
-final class OrbitUITests: XCTestCase {
+final class SwanUITests: XCTestCase {
     @MainActor func testActiveTimeAndHistoricalPulse() {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        let app = XCUIApplication(bundleIdentifier:"com.example.SwanRing")
         app.launch()
         let active = app.buttons.matching(NSPredicate(format:"label CONTAINS[c] 'Active time'")).firstMatch
         XCTAssertTrue(active.waitForExistence(timeout:6))
@@ -17,7 +17,7 @@ final class OrbitUITests: XCTestCase {
     }
     @MainActor func testSmoke() {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        let app = XCUIApplication(bundleIdentifier:"com.example.SwanRing")
         app.launch()
         XCTAssertTrue(app.buttons["Movement"].waitForExistence(timeout:6))
         app.buttons["Pulse"].tap()
@@ -35,7 +35,7 @@ final class OrbitUITests: XCTestCase {
         app.buttons["Movement"].tap()
     }
     @MainActor func testHitTargets() {
-        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        let app = XCUIApplication(bundleIdentifier:"com.example.SwanRing")
         app.launch()
         XCTAssertTrue(app.buttons["Movement"].waitForExistence(timeout:6))
         func near(_ button: XCUIElement) {
@@ -62,7 +62,7 @@ final class OrbitUITests: XCTestCase {
     }
     @MainActor func testChartTouch() {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        let app = XCUIApplication(bundleIdentifier:"com.example.SwanRing")
         app.launch()
         XCTAssertTrue(app.buttons["Movement"].waitForExistence(timeout:6))
         let chart = app.otherElements["Steps"]
@@ -89,7 +89,7 @@ final class OrbitUITests: XCTestCase {
     }
     @MainActor func testSwipe() {
         continueAfterFailure = false
-        let app = XCUIApplication(bundleIdentifier:"com.example.OrbitRing")
+        let app = XCUIApplication(bundleIdentifier:"com.example.SwanRing")
         app.launch()
         XCTAssertTrue(app.buttons["Movement"].waitForExistence(timeout:6))
         app.buttons["Pulse"].tap()

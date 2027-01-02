@@ -189,7 +189,7 @@ struct StoredHistory: Codable {
 struct Archive {
     let file: URL
     init(id: UUID, root: URL = URL.applicationSupportDirectory) {
-        file = root.appendingPathComponent("Orbit",isDirectory:true).appendingPathComponent(id.uuidString + ".json")
+        file = root.appendingPathComponent("Swan",isDirectory:true).appendingPathComponent(id.uuidString + ".json")
     }
     func restore() throws -> StoredHistory {
         guard FileManager.default.fileExists(atPath:file.path) else { return StoredHistory() }

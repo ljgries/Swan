@@ -8,6 +8,6 @@ fi
 : "${device:?Boot an iPhone simulator or supply its UDID}"
 derived=$(mktemp -d)
 destination="platform=iOS Simulator,id=$device"
-xcodebuild -quiet -project Orbit.xcodeproj -scheme Orbit -configuration Debug -destination "$destination" -derivedDataPath "$derived" build
+xcodebuild -quiet -project Swan.xcodeproj -scheme Swan -configuration Debug -destination "$destination" -derivedDataPath "$derived" build
 xcrun simctl install "$device" "$derived/Build/Products/Debug-iphonesimulator/Swan.app"
-xcodebuild -project Tools/UITests/OrbitUITests.xcodeproj -scheme OrbitUITests -destination "$destination" -derivedDataPath "$derived/UI" -parallel-testing-enabled NO test
+xcodebuild -project Tools/UITests/SwanUITests.xcodeproj -scheme SwanUITests -destination "$destination" -derivedDataPath "$derived/UI" -parallel-testing-enabled NO test
